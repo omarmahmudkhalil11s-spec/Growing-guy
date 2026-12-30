@@ -1,0 +1,1511 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>واحد بيطول! - لعبة أركيد</title>
+  <!-- Load Google Font Cairo for crisp Arabic typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;900&display=swap" rel="stylesheet" />
+  <style>
+    /* Global reset and cartoon font */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    body {
+      font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #fff;
+      overflow: hidden;
+      width: 100vw;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+    }
+
+    /* Main game container */
+    #game-wrapper {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      max-width: 900px;
+      max-height: 100dvh;
+      overflow: hidden;
+      background: #38bdf8;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+    }
+
+    @media (min-width: 900px) and (min-height: 680px) {
+      #game-wrapper {
+        height: 92vh;
+        border-radius: 24px;
+        border: 4px solid rgba(255, 255, 255, 0.2);
+      }
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+    }
+
+    /* Top HUD */
+    #hud {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      z-index: 10;
+      gap: 8px;
+    }
+
+    .hud-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .pill {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      border-radius: 16px;
+      padding: 6px 14px;
+      font-weight: 700;
+      font-size: 0.95rem;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    }
+
+    .pill-gold {
+      border-color: #facc15;
+      color: #fef08a;
+    }
+
+    .hearts {
+      font-size: 1.2rem;
+      letter-spacing: 2px;
+    }
+
+    /* Small action buttons in HUD */
+    .icon-btn {
+      pointer-events: auto;
+      background: rgba(15, 23, 42, 0.75);
+      border: 2px solid rgba(255, 255, 255, 0.3);
+      color: #fff;
+      width: 42px;
+      height: 42px;
+      border-radius: 14px;
+      font-size: 1.15rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.12s ease, background 0.15s ease;
+    }
+
+    .icon-btn:active {
+      transform: scale(0.9);
+    }
+
+    /* Funny live status banner */
+    #status-bubble {
+      position: absolute;
+      top: 68px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #fef08a;
+      color: #0f172a;
+      border: 3px solid #0f172a;
+      border-radius: 999px;
+      padding: 5px 18px;
+      font-weight: 900;
+      font-size: 0.95rem;
+      white-space: nowrap;
+      pointer-events: none;
+      z-index: 9;
+      box-shadow: 0 6px 0 #0f172a;
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+      opacity: 0;
+    }
+
+    #status-bubble.show {
+      opacity: 1;
+    }
+
+    #status-bubble.pop {
+      transform: translateX(-50%) scale(1.15);
+    }
+
+    /* Floor / Milestone badge */
+    #floor-badge {
+      position: absolute;
+      top: 112px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(255, 255, 255, 0.9);
+      color: #1e293b;
+      border: 2px solid #0f172a;
+      border-radius: 12px;
+      padding: 2px 12px;
+      font-size: 0.82rem;
+      font-weight: 800;
+      pointer-events: none;
+      z-index: 8;
+      opacity: 0;
+    }
+
+    #floor-badge.show {
+      opacity: 1;
+    }
+
+    /* Bottom Touch/Click Controls */
+    #controls-bar {
+      position: absolute;
+      bottom: 16px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      justify-content: center;
+      gap: 14px;
+      z-index: 12;
+      pointer-events: none;
+    }
+
+    .ctrl-btn {
+      pointer-events: auto;
+      flex: 1;
+      max-width: 240px;
+      padding: 14px 18px;
+      border-radius: 20px;
+      border: 3px solid #0f172a;
+      font-family: inherit;
+      font-size: 1.05rem;
+      font-weight: 900;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      box-shadow: 0 6px 0 #0f172a;
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+    }
+
+    .ctrl-btn:active,
+    .ctrl-btn.active {
+      transform: translateY(4px);
+      box-shadow: 0 2px 0 #0f172a;
+    }
+
+    #btn-grow {
+      background: linear-gradient(180deg, #4ade80, #16a34a);
+      color: #fff;
+      text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+    }
+
+    #btn-duck {
+      background: linear-gradient(180deg, #fb923c, #ea580c);
+      color: #fff;
+      text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+    }
+
+    /* Overlay screens (Start / Pause / Game Over) */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.62);
+      backdrop-filter: blur(5px);
+      -webkit-backdrop-filter: blur(5px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 20;
+      padding: 20px;
+    }
+
+    .overlay.hidden {
+      display: none;
+    }
+
+    .card {
+      background: #fffbeb;
+      color: #0f172a;
+      border: 4px solid #0f172a;
+      border-radius: 28px;
+      padding: 28px 24px;
+      width: 100%;
+      max-width: 400px;
+      text-align: center;
+      box-shadow: 0 12px 0 #0f172a;
+      animation: cardPop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    @keyframes cardPop {
+      from { transform: scale(0.8); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+
+    .card h1 {
+      font-size: 2.1rem;
+      font-weight: 900;
+      color: #dc2626;
+      margin-bottom: 6px;
+      text-shadow: 2px 2px 0 #fef08a;
+    }
+
+    .card h2 {
+      font-size: 1.7rem;
+      font-weight: 900;
+      color: #0f172a;
+      margin-bottom: 10px;
+    }
+
+    .subtitle {
+      font-size: 1rem;
+      font-weight: 700;
+      color: #334155;
+      margin-bottom: 18px;
+      line-height: 1.5;
+    }
+
+    .tips {
+      background: #fef3c7;
+      border: 2px dashed #d97706;
+      border-radius: 16px;
+      padding: 12px;
+      margin-bottom: 18px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: #78350f;
+      text-align: right;
+      line-height: 1.7;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .stat-box {
+      background: #f1f5f9;
+      border: 2px solid #cbd5e1;
+      border-radius: 14px;
+      padding: 10px;
+    }
+
+    .stat-box .label {
+      font-size: 0.8rem;
+      color: #475569;
+      font-weight: 700;
+    }
+
+    .stat-box .val {
+      font-size: 1.35rem;
+      font-weight: 900;
+      color: #0f172a;
+    }
+
+    .play-btn {
+      width: 100%;
+      padding: 14px 20px;
+      border-radius: 18px;
+      border: 3px solid #0f172a;
+      background: linear-gradient(180deg, #facc15, #eab308);
+      color: #0f172a;
+      font-family: inherit;
+      font-size: 1.25rem;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 0 6px 0 #0f172a;
+      transition: transform 0.08s ease, box-shadow 0.08s ease;
+    }
+
+    .play-btn:active {
+      transform: translateY(4px);
+      box-shadow: 0 2px 0 #0f172a;
+    }
+
+    .high-score-tag {
+      margin-top: 12px;
+      font-size: 0.9rem;
+      font-weight: 800;
+      color: #0369a1;
+    }
+
+    /* Hide on-screen buttons during overlays */
+    .overlay-active #controls-bar {
+      opacity: 0;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-wrapper" class="overlay-active">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Top HUD -->
+    <div id="hud">
+      <div class="hud-group">
+        <div class="pill" title="الطول">
+          <span>📏</span>
+          <span id="hud-height">1.7 م</span>
+        </div>
+        <div class="pill pill-gold" title="العملات">
+          <span>🪙</span>
+          <span id="hud-coins">0</span>
+        </div>
+        <div class="pill" title="الأرواح">
+          <span id="hud-hearts" class="hearts">❤️❤️❤️</span>
+        </div>
+      </div>
+
+      <div class="hud-group">
+        <button id="btn-mute" class="icon-btn" title="كتم/تشغيل الصوت">🔊</button>
+        <button id="btn-pause" class="icon-btn" title="إيقاف مؤقت">⏸️</button>
+      </div>
+    </div>
+
+    <!-- Live Egyptian Arabic reaction bubble -->
+    <div id="status-bubble">لسه قصير!</div>
+    <div id="floor-badge">الشارع</div>
+
+    <!-- Bottom Controls -->
+    <div id="controls-bar">
+      <button id="btn-grow" class="ctrl-btn">⬆️ اطوَل! (مسطرة)</button>
+      <button id="btn-duck" class="ctrl-btn">⬇️ وطّي! (سهم تحت)</button>
+    </div>
+
+    <!-- Start Screen -->
+    <div id="start-overlay" class="overlay">
+      <div class="card">
+        <h1>واحد بيطول! 🦒</h1>
+        <p class="subtitle">كل ما تطول أكتر، <strong>البيت والعمارة بتقرب بيك</strong> وتكبر حواليك لحد ما تطلع فوق السحاب!</p>
+        <div class="tips">
+          • <strong>اضغط واستمر</strong> (على الشاشة أو <strong>المسطرة</strong>) عشان تطول وتلم العملات.<br />
+          • <strong>اضغط وطّي</strong> (أو <strong>سهم تحت ↓</strong>) عشان تتفادى الحمام والغسيل ويافطات الشارع!<br />
+          • معاك <strong>3 قلوب</strong>... حافظ على دماغك من الخبط!
+        </div>
+        <button id="btn-start" class="play-btn">يلا بينا نطوّل! 🚀</button>
+        <div class="high-score-tag">أعلى طول مسجل: <span id="start-highscore">1.7</span> م</div>
+      </div>
+    </div>
+
+    <!-- Pause Screen -->
+    <div id="pause-overlay" class="overlay hidden">
+      <div class="card">
+        <h2>اللعبة واقفة ⏸️</h2>
+        <p class="subtitle">خد نفسك وكمّل تطويل!</p>
+        <button id="btn-resume" class="play-btn">كمّل اللعب ▶️</button>
+      </div>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div id="gameover-overlay" class="overlay hidden">
+      <div class="card">
+        <h2 id="go-title">آااخ يا دماغك! 🤕</h2>
+        <p id="go-msg" class="subtitle">خبطت في حاجة وانت بتطوّل!</p>
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="label">أعلى طول وصلته</div>
+            <div class="val"><span id="go-height">0</span> م</div>
+          </div>
+          <div class="stat-box">
+            <div class="label">العملات</div>
+            <div class="val" style="color:#ca8a04"><span id="go-coins">0</span> 🪙</div>
+          </div>
+        </div>
+        <button id="btn-restart" class="play-btn">العب تاني! 🔄</button>
+        <div class="high-score-tag">أعلى رقم قياسي: <span id="go-highscore">1.7</span> م</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =====================================================
+    //  "واحد بيطول!" - Single-file 2D Cartoon Arcade Game
+    // =====================================================
+    (() => {
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+      const wrapper = document.getElementById('game-wrapper');
+
+      // HUD & UI elements
+      const hudHeight = document.getElementById('hud-height');
+      const hudCoins = document.getElementById('hud-coins');
+      const hudHearts = document.getElementById('hud-hearts');
+      const statusBubble = document.getElementById('status-bubble');
+      const floorBadge = document.getElementById('floor-badge');
+
+      const startOverlay = document.getElementById('start-overlay');
+      const pauseOverlay = document.getElementById('pause-overlay');
+      const gameoverOverlay = document.getElementById('gameover-overlay');
+
+      const btnStart = document.getElementById('btn-start');
+      const btnResume = document.getElementById('btn-resume');
+      const btnRestart = document.getElementById('btn-restart');
+      const btnMute = document.getElementById('btn-mute');
+      const btnPause = document.getElementById('btn-pause');
+      const btnGrow = document.getElementById('btn-grow');
+      const btnDuck = document.getElementById('btn-duck');
+
+      const startHighScoreEl = document.getElementById('start-highscore');
+      const goHighScoreEl = document.getElementById('go-highscore');
+      const goHeightEl = document.getElementById('go-height');
+      const goCoinsEl = document.getElementById('go-coins');
+      const goMsgEl = document.getElementById('go-msg');
+
+      // Local storage for high score
+      const HS_KEY = 'growing_guy_highscore_v1';
+      let highScore = parseFloat(localStorage.getItem(HS_KEY) || '1.7');
+      startHighScoreEl.textContent = highScore.toFixed(1);
+
+      // Web Audio API Sound Effects (no external files)
+      let audioCtx = null;
+      let muted = false;
+
+      function initAudio() {
+        if (!audioCtx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          if (AudioContext) audioCtx = new AudioContext();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+      }
+
+      function playTone(type, startFreq, endFreq, duration, volume = 0.12) {
+        if (muted || !audioCtx) return;
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(startFreq, now);
+        if (endFreq !== startFreq) {
+          osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + duration);
+        }
+        gain.gain.setValueAtTime(volume, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      }
+
+      function sfxCoin() {
+        playTone('sine', 880, 1320, 0.12, 0.12);
+        setTimeout(() => playTone('triangle', 1320, 1760, 0.1, 0.08), 50);
+      }
+
+      function sfxHit() {
+        playTone('sawtooth', 220, 65, 0.25, 0.18);
+        playTone('square', 150, 50, 0.2, 0.1);
+      }
+
+      function sfxMilestone() {
+        playTone('triangle', 523, 659, 0.12, 0.12);
+        setTimeout(() => playTone('triangle', 659, 784, 0.12, 0.12), 90);
+        setTimeout(() => playTone('triangle', 784, 1046, 0.2, 0.14), 180);
+      }
+
+      function sfxStretchTick() {
+        const pitch = 240 + Math.min(480, heightMeters * 4);
+        playTone('sine', pitch, pitch * 1.18, 0.06, 0.035);
+      }
+
+      // Game dimensions (dynamic)
+      let width = 800;
+      let height = 600;
+      let dpr = 1;
+
+      function resize() {
+        const rect = wrapper.getBoundingClientRect();
+        width = Math.max(320, rect.width);
+        height = Math.max(400, rect.height);
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      window.addEventListener('resize', resize);
+      resize();
+
+      // Game state
+      let state = 'start'; // 'start' | 'playing' | 'paused' | 'gameover'
+      let time = 0;
+      let lastTs = 0;
+      let stretchTickTimer = 0;
+
+      // Player metrics
+      let heightMeters = 1.7;
+      let maxHeightReached = 1.7;
+      let duckAmount = 0; // 0 = upright, 1 = fully ducked
+      let coins = 0;
+      let lives = 3;
+      let invulnTimer = 0;
+      let wobbleTimer = 0;
+      let shakeTimer = 0;
+
+      // Controls
+      let growingInput = false;
+      let duckingInput = false;
+
+      // World arrays
+      let obstacles = [];
+      let collectibles = [];
+      let particles = [];
+      let floatingTexts = [];
+      let clouds = [];
+      let stars = [];
+
+      let spawnObstacleTimer = 1.2;
+      let spawnCoinTimer = 0.7;
+
+      // Status milestones in Egyptian Arabic
+      const milestones = [
+        { h: 1.7, floor: 'الشارع 🚶', msg: 'لسه قصير!' },
+        { h: 5, floor: 'الدور الأول 🏠', msg: 'إنت بتطول ليه كده؟!' },
+        { h: 10, floor: 'البلكونة التانية 🧺', msg: 'دماغك هتخبط في البلكونة!' },
+        { h: 18, floor: 'الدور التالت 👀', msg: 'الجيران بيبصوا عليك!' },
+        { h: 28, floor: 'الدور الخامس 🏢', msg: 'البيت بيقرب بيك أوي يا بطل!' },
+        { h: 42, floor: 'سطح العمارة 🐦', msg: 'إنت طلت السطح.. الحمام مستغرب!' },
+        { h: 60, floor: 'فوق العمارات 🌤️', msg: 'البيت بقى تحت رجليك حرفيًا!' },
+        { h: 85, floor: 'وسط السحاب ☁️', msg: 'هتلمس القمر ولا إيه يا عم؟' },
+        { h: 120, floor: 'فوق السحاب ✈️', msg: 'إنت أسطورة الكوكب!' },
+        { h: 165, floor: 'بداية الفضاء 🚀', msg: 'ناسا بتتصل بيك دلوقتي!' }
+      ];
+      let lastMilestoneIndex = 0;
+      let bubbleTimer = 0;
+
+      // Initialize decorative clouds and stars
+      function initScenery() {
+        clouds = [];
+        for (let i = 0; i < 10; i++) {
+          clouds.push({
+            x: Math.random() * width,
+            y: Math.random() * height * 0.65,
+            scale: 0.6 + Math.random() * 0.9,
+            speed: 12 + Math.random() * 20
+          });
+        }
+        stars = [];
+        for (let i = 0; i < 60; i++) {
+          stars.push({
+            x: Math.random(),
+            y: Math.random() * 0.75,
+            r: 1 + Math.random() * 2,
+            phase: Math.random() * Math.PI * 2
+          });
+        }
+      }
+      initScenery();
+
+      function showBubble(text, pop = true) {
+        statusBubble.textContent = text;
+        statusBubble.classList.add('show');
+        if (pop) {
+          statusBubble.classList.remove('pop');
+          void statusBubble.offsetWidth;
+          statusBubble.classList.add('pop');
+          setTimeout(() => statusBubble.classList.remove('pop'), 220);
+        }
+        bubbleTimer = 3.5;
+      }
+
+      function addFloatingText(x, y, text, color = '#fef08a') {
+        floatingTexts.push({ x, y, text, color, life: 1.0, vy: -55 });
+      }
+
+      function spawnBurst(x, y, color, count = 12) {
+        for (let i = 0; i < count; i++) {
+          const angle = Math.random() * Math.PI * 2;
+          const speed = 60 + Math.random() * 180;
+          particles.push({
+            x,
+            y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 40,
+            r: 3 + Math.random() * 4,
+            color,
+            life: 0.5 + Math.random() * 0.4
+          });
+        }
+      }
+
+      function updateHud() {
+        hudHeight.textContent = `${heightMeters.toFixed(1)} م`;
+        hudCoins.textContent = coins;
+        hudHearts.textContent = lives > 0 ? '❤️'.repeat(lives) + '🖤'.repeat(3 - lives) : '🖤🖤🖤';
+      }
+
+      function resetGame() {
+        heightMeters = 1.7;
+        maxHeightReached = 1.7;
+        duckAmount = 0;
+        coins = 0;
+        lives = 3;
+        invulnTimer = 0;
+        wobbleTimer = 0;
+        shakeTimer = 0;
+        obstacles = [];
+        collectibles = [];
+        particles = [];
+        floatingTexts = [];
+        spawnObstacleTimer = 1.3;
+        spawnCoinTimer = 0.6;
+        lastMilestoneIndex = 0;
+        floorBadge.textContent = milestones[0].floor;
+        floorBadge.classList.add('show');
+        showBubble(milestones[0].msg);
+        updateHud();
+      }
+
+      function startGame() {
+        initAudio();
+        resetGame();
+        state = 'playing';
+        startOverlay.classList.add('hidden');
+        pauseOverlay.classList.add('hidden');
+        gameoverOverlay.classList.add('hidden');
+        wrapper.classList.remove('overlay-active');
+        lastTs = performance.now();
+      }
+
+      function togglePause() {
+        if (state === 'playing') {
+          state = 'paused';
+          pauseOverlay.classList.remove('hidden');
+          wrapper.classList.add('overlay-active');
+        } else if (state === 'paused') {
+          state = 'playing';
+          pauseOverlay.classList.add('hidden');
+          wrapper.classList.remove('overlay-active');
+          lastTs = performance.now();
+        }
+      }
+
+      function triggerGameOver() {
+        state = 'gameover';
+        wrapper.classList.add('overlay-active');
+        if (maxHeightReached > highScore) {
+          highScore = maxHeightReached;
+          localStorage.setItem(HS_KEY, highScore.toFixed(1));
+        }
+        goHeightEl.textContent = maxHeightReached.toFixed(1);
+        goCoinsEl.textContent = coins;
+        goHighScoreEl.textContent = highScore.toFixed(1);
+        startHighScoreEl.textContent = highScore.toFixed(1);
+
+        if (maxHeightReached < 10) {
+          goMsgEl.textContent = 'لسه في أول الشارع! ركز ووطّي من العوائق 😄';
+        } else if (maxHeightReached < 35) {
+          goMsgEl.textContent = 'حلو أوي! قربت توصل لسطح العمارة 🏠';
+        } else if (maxHeightReached < 80) {
+          goMsgEl.textContent = 'إنت عملاق الحي يا بطل! 🦒';
+        } else {
+          goMsgEl.textContent = 'إنت عديت السحاب ودخلت التاريخ! 🚀';
+        }
+
+        gameoverOverlay.classList.remove('hidden');
+      }
+
+      // Compute player head/body coordinates on canvas
+      function getPlayerMetrics() {
+        const groundY = height - Math.min(110, height * 0.17);
+        const centerX = width * 0.5;
+        // Effective visual height scales nicely within screen (so head stays playable)
+        // Base height grows from ~115px up to ~58% of screen height as player grows
+        const growthRatio = Math.min(1, (heightMeters - 1.7) / 60);
+        const targetScreenHeight = (height * 0.22) + growthRatio * (height * 0.42);
+        const duckFactor = 1 - duckAmount * 0.46;
+        const visualHeight = targetScreenHeight * duckFactor;
+        const headRadius = Math.max(18, Math.min(28, width * 0.042));
+        const headY = groundY - visualHeight;
+        return { groundY, centerX, visualHeight, headY, headRadius };
+      }
+
+      // Spawn horizontal hazards aimed at player's head/neck zone
+      function spawnObstacle() {
+        const pm = getPlayerMetrics();
+        const fromLeft = Math.random() < 0.5;
+        const types = heightMeters < 15
+          ? ['sign', 'laundry', 'bird']
+          : heightMeters < 50
+            ? ['bird', 'laundry', 'bird']
+            : ['bird', 'plane', 'bird'];
+        const type = types[Math.floor(Math.random() * types.length)];
+
+        // Speed scales slightly with height
+        const baseSpeed = 165 + Math.min(210, heightMeters * 2.2);
+        const vx = fromLeft ? baseSpeed : -baseSpeed;
+        const x = fromLeft ? -70 : width + 70;
+
+        // Place at head level (so ducking dodges it!)
+        const yOffset = (Math.random() - 0.35) * 32;
+        const y = Math.max(95, pm.headY + yOffset);
+
+        obstacles.push({
+          type,
+          x,
+          y,
+          vx,
+          w: type === 'laundry' ? 76 : type === 'plane' ? 68 : 48,
+          h: type === 'laundry' ? 36 : 30,
+          flap: Math.random() * Math.PI * 2,
+          hit: false
+        });
+      }
+
+      // Spawn coins above/near player head to reward growing
+      function spawnCoin() {
+        const pm = getPlayerMetrics();
+        const x = pm.centerX + (Math.random() - 0.5) * Math.min(180, width * 0.35);
+        const y = Math.max(90, pm.headY - 20 - Math.random() * 65);
+        collectibles.push({
+          x,
+          y,
+          r: 15,
+          bob: Math.random() * Math.PI * 2,
+          life: 6.5
+        });
+      }
+
+      // Update game simulation
+      function update(dt) {
+        time += dt;
+
+        // Move decorative clouds
+        for (const c of clouds) {
+          c.x += c.speed * dt;
+          if (c.x - 100 > width) {
+            c.x = -120;
+            c.y = Math.random() * height * 0.55;
+          }
+        }
+
+        if (state !== 'playing') return;
+
+        // Smooth ducking interpolation
+        const targetDuck = duckingInput ? 1 : 0;
+        duckAmount += (targetDuck - duckAmount) * Math.min(1, dt * 14);
+
+        // Growth mechanics
+        const passiveGrowth = 0.65; // Slowly grows automatically
+        const activeGrowth = growingInput && !duckingInput ? 4.8 + Math.min(4.5, heightMeters * 0.04) : 0;
+        const duckShrink = duckingInput ? -1.4 : 0;
+
+        heightMeters = Math.max(1.7, heightMeters + (passiveGrowth + activeGrowth + duckShrink) * dt);
+        if (heightMeters > maxHeightReached) {
+          maxHeightReached = heightMeters;
+        }
+
+        // Play stretch boing tick when holding grow
+        if (growingInput && !duckingInput) {
+          stretchTickTimer -= dt;
+          if (stretchTickTimer <= 0) {
+            sfxStretchTick();
+            stretchTickTimer = 0.14;
+          }
+        }
+
+        // Check height milestones for funny Egyptian Arabic reactions
+        let newIdx = lastMilestoneIndex;
+        for (let i = milestones.length - 1; i >= 0; i--) {
+          if (heightMeters >= milestones[i].h) {
+            newIdx = i;
+            break;
+          }
+        }
+        if (newIdx > lastMilestoneIndex) {
+          lastMilestoneIndex = newIdx;
+          floorBadge.textContent = milestones[newIdx].floor;
+          showBubble(milestones[newIdx].msg, true);
+          sfxMilestone();
+          const pm = getPlayerMetrics();
+          addFloatingText(pm.centerX, pm.headY - 45, milestones[newIdx].floor, '#fef08a');
+        }
+
+        if (bubbleTimer > 0) {
+          bubbleTimer -= dt;
+          if (bubbleTimer <= 0) {
+            statusBubble.classList.remove('show');
+          }
+        }
+
+        // Timers
+        if (invulnTimer > 0) invulnTimer -= dt;
+        if (wobbleTimer > 0) wobbleTimer -= dt;
+        if (shakeTimer > 0) shakeTimer -= dt;
+
+        // Spawn obstacles
+        spawnObstacleTimer -= dt;
+        if (spawnObstacleTimer <= 0) {
+          spawnObstacle();
+          const minGap = Math.max(0.85, 2.0 - heightMeters * 0.012);
+          spawnObstacleTimer = minGap + Math.random() * 0.7;
+        }
+
+        // Spawn coins
+        spawnCoinTimer -= dt;
+        if (spawnCoinTimer <= 0) {
+          spawnCoin();
+          spawnCoinTimer = 0.9 + Math.random() * 0.8;
+        }
+
+        const pm = getPlayerMetrics();
+
+        // Update collectibles & check pickup
+        for (let i = collectibles.length - 1; i >= 0; i--) {
+          const c = collectibles[i];
+          c.bob += dt * 4;
+          c.life -= dt;
+          // Drift slightly toward player if growing
+          if (growingInput && !duckingInput) {
+            const pull = Math.min(1, dt * 1.2);
+            c.x += (pm.centerX - c.x) * pull;
+            c.y += (pm.headY - c.y) * pull;
+          }
+          const dx = pm.centerX - c.x;
+          const dy = pm.headY - c.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < pm.headRadius + c.r + 18) {
+            coins += 1;
+            heightMeters += 0.35;
+            if (heightMeters > maxHeightReached) maxHeightReached = heightMeters;
+            sfxCoin();
+            spawnBurst(c.x, c.y, '#facc15', 10);
+            addFloatingText(c.x, c.y - 10, '+1 🪙', '#fef08a');
+            collectibles.splice(i, 1);
+            continue;
+          }
+          if (c.life <= 0) {
+            collectibles.splice(i, 1);
+          }
+        }
+
+        // Update obstacles & check collision with player head/neck
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+          const ob = obstacles[i];
+          ob.x += ob.vx * dt;
+          ob.flap += dt * 11;
+
+          // Simple circle-vs-box collision with player head
+          if (!ob.hit && invulnTimer <= 0) {
+            const closestX = Math.max(ob.x - ob.w * 0.45, Math.min(pm.centerX, ob.x + ob.w * 0.45));
+            const closestY = Math.max(ob.y - ob.h * 0.45, Math.min(pm.headY, ob.y + ob.h * 0.45));
+            const d = Math.hypot(pm.centerX - closestX, pm.headY - closestY);
+            if (d < pm.headRadius * 0.82) {
+              ob.hit = true;
+              lives -= 1;
+              invulnTimer = 1.25;
+              wobbleTimer = 0.65;
+              shakeTimer = 0.35;
+              sfxHit();
+              spawnBurst(pm.centerX, pm.headY, '#ef4444', 16);
+              addFloatingText(pm.centerX, pm.headY - 35, 'بونك! 🤕', '#fca5a5');
+              showBubble('آااخ! وطّي دماغك يا بطل!', true);
+
+              if (lives <= 0) {
+                updateHud();
+                triggerGameOver();
+                return;
+              }
+            }
+          }
+
+          if (ob.x < -120 || ob.x > width + 120) {
+            obstacles.splice(i, 1);
+          }
+        }
+
+        // Update particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vy += 320 * dt;
+          p.life -= dt;
+          if (p.life <= 0) particles.splice(i, 1);
+        }
+
+        // Update floating texts
+        for (let i = floatingTexts.length - 1; i >= 0; i--) {
+          const ft = floatingTexts[i];
+          ft.y += ft.vy * dt;
+          ft.life -= dt * 1.1;
+          if (ft.life <= 0) floatingTexts.splice(i, 1);
+        }
+
+        updateHud();
+      }
+
+      // Color interpolation helper for dynamic sky
+      function lerpColor(a, b, t) {
+        const clamped = Math.max(0, Math.min(1, t));
+        const ar = parseInt(a.slice(1, 3), 16), ag = parseInt(a.slice(3, 5), 16), ab = parseInt(a.slice(5, 7), 16);
+        const br = parseInt(b.slice(1, 3), 16), bg = parseInt(b.slice(3, 5), 16), bb = parseInt(b.slice(5, 7), 16);
+        const rr = Math.round(ar + (br - ar) * clamped);
+        const rg = Math.round(ag + (bg - ag) * clamped);
+        const rb = Math.round(ab + (bb - ab) * clamped);
+        return `rgb(${rr},${rg},${rb})`;
+      }
+
+      // Draw charming Egyptian-style neighborhood houses closing in as player grows!
+      function drawHouses(groundY) {
+        // The hilarious core effect: "كل ما يطول البيت بتقرب بيه أكتر"
+        // Houses scale up and move slightly inward toward the character as he grows,
+        // then sink beneath him once he climbs past the rooftop (45m+).
+        const approachFactor = Math.min(1, (heightMeters - 1.7) / 40);
+        const roofPassOffset = Math.max(0, (heightMeters - 45) * 9);
+        const houseScale = 0.85 + approachFactor * 0.55;
+        const inset = approachFactor * Math.min(75, width * 0.11);
+
+        const baseBuildingY = groundY + roofPassOffset;
+
+        // Left building
+        const leftW = Math.min(165, width * 0.28) * houseScale;
+        const leftH = 260 * houseScale;
+        const leftX = -20 + inset - (leftW - Math.min(140, width * 0.22));
+        drawSingleBuilding(leftX, baseBuildingY - leftH, leftW, leftH, '#f59e0b', '#b45309', true);
+
+        // Right building
+        const rightW = Math.min(165, width * 0.28) * houseScale;
+        const rightH = 290 * houseScale;
+        const rightX = width + 20 - inset - rightW + (rightW - Math.min(140, width * 0.22));
+        drawSingleBuilding(rightX, baseBuildingY - rightH, rightW, rightH, '#fb7185', '#be123c', false);
+      }
+
+      function drawSingleBuilding(x, y, w, h, wallColor, trimColor, isLeft) {
+        if (y > height + 100) return;
+
+        // Building body
+        ctx.fillStyle = wallColor;
+        ctx.fillRect(x, y, w, h);
+
+        // Cartoon dark outline
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(x, y, w, h);
+
+        // Roof edge / balcony ledge
+        ctx.fillStyle = trimColor;
+        ctx.fillRect(x - 6, y - 12, w + 12, 16);
+        ctx.strokeRect(x - 6, y - 12, w + 12, 16);
+
+        // Windows grid
+        const cols = 2;
+        const rows = 4;
+        const winW = w * 0.24;
+        const winH = h * 0.13;
+        const gapX = (w - cols * winW) / (cols + 1);
+        const gapY = (h - 24 - rows * winH) / (rows + 1);
+
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const wx = x + gapX + c * (winW + gapX);
+            const wy = y + 18 + gapY + r * (winH + gapY);
+            // Window glow
+            ctx.fillStyle = (r + c + (isLeft ? 0 : 1)) % 3 === 0 ? '#fef08a' : '#38bdf8';
+            ctx.fillRect(wx, wy, winW, winH);
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(wx, wy, winW, winH);
+
+            // Window crossbars
+            ctx.beginPath();
+            ctx.moveTo(wx + winW / 2, wy);
+            ctx.lineTo(wx + winW / 2, wy + winH);
+            ctx.moveTo(wx, wy + winH / 2);
+            ctx.lineTo(wx + winW, wy + winH / 2);
+            ctx.stroke();
+          }
+        }
+      }
+
+      // Draw a cute fluffy cloud
+      function drawCloud(x, y, scale) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(scale, scale);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 22, 0, Math.PI * 2);
+        ctx.arc(24, -8, 26, 0, Math.PI * 2);
+        ctx.arc(52, 0, 20, 0, Math.PI * 2);
+        ctx.arc(25, 10, 22, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Draw the hilarious stretching cartoon character
+      function drawPlayer(pm) {
+        const { groundY, centerX, visualHeight, headY, headRadius } = pm;
+
+        // Invulnerability blink
+        if (invulnTimer > 0 && Math.floor(time * 16) % 2 === 0) {
+          ctx.globalAlpha = 0.45;
+        }
+
+        const wobble = wobbleTimer > 0 ? Math.sin(time * 42) * 14 * wobbleTimer : 0;
+        const neckSway = Math.sin(time * 3.5) * (4 + Math.min(10, heightMeters * 0.1)) + wobble;
+
+        // Legs
+        const hipY = groundY - Math.min(48, visualHeight * 0.34);
+        ctx.strokeStyle = '#1e3a8a';
+        ctx.lineWidth = 10;
+        ctx.lineCap = 'round';
+
+        ctx.beginPath();
+        ctx.moveTo(centerX - 10, hipY);
+        ctx.lineTo(centerX - 16, groundY - 6);
+        ctx.moveTo(centerX + 10, hipY);
+        ctx.lineTo(centerX + 16, groundY - 6);
+        ctx.stroke();
+
+        // Shoes
+        ctx.fillStyle = '#dc2626';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.ellipse(centerX - 18, groundY - 4, 12, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(centerX + 18, groundY - 4, 12, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Super stretchy neck & torso
+        const torsoHeight = Math.max(30, Math.min(54, visualHeight * 0.25));
+        const shoulderY = hipY - torsoHeight;
+        const headX = centerX + neckSway;
+
+        // Stretchy neck (curved comedic line!)
+        ctx.strokeStyle = '#fde68a';
+        ctx.lineWidth = 14;
+        ctx.beginPath();
+        ctx.moveTo(centerX, shoulderY + 6);
+        ctx.quadraticCurveTo(centerX + neckSway * 0.4, (shoulderY + headY) / 2, headX, headY + headRadius * 0.4);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(centerX - 7, shoulderY + 6);
+        ctx.quadraticCurveTo(centerX - 7 + neckSway * 0.4, (shoulderY + headY) / 2, headX - 7, headY + headRadius * 0.4);
+        ctx.moveTo(centerX + 7, shoulderY + 6);
+        ctx.quadraticCurveTo(centerX + 7 + neckSway * 0.4, (shoulderY + headY) / 2, headX + 7, headY + headRadius * 0.4);
+        ctx.stroke();
+
+        // Shirt / Torso
+        ctx.fillStyle = '#22c55e';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(centerX - 19, shoulderY, 38, torsoHeight + 6, 12);
+        ctx.fill();
+        ctx.stroke();
+
+        // Arms flapping when growing!
+        const armAngle = growingInput && !duckingInput ? -0.9 + Math.sin(time * 18) * 0.35 : 0.45 + Math.sin(time * 4) * 0.1;
+        ctx.strokeStyle = '#fde68a';
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.moveTo(centerX - 16, shoulderY + 12);
+        ctx.lineTo(centerX - 16 - Math.cos(armAngle) * 26, shoulderY + 12 + Math.sin(armAngle) * 26);
+        ctx.moveTo(centerX + 16, shoulderY + 12);
+        ctx.lineTo(centerX + 16 + Math.cos(armAngle) * 26, shoulderY + 12 + Math.sin(armAngle) * 26);
+        ctx.stroke();
+
+        // Funny Cartoon Head
+        ctx.save();
+        ctx.translate(headX, headY);
+        if (wobbleTimer > 0) ctx.rotate(Math.sin(time * 40) * 0.25);
+
+        // Head circle
+        ctx.fillStyle = '#fde68a';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, headRadius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Spiky hair
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(0, -headRadius * 0.32, headRadius * 0.9, Math.PI * 1.05, Math.PI * 1.95);
+        ctx.fill();
+
+        // Eyes (wide when growing, squinted when hit)
+        const eyeY = -headRadius * 0.08;
+        if (wobbleTimer > 0) {
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 2.5;
+          // X eyes
+          ctx.beginPath();
+          ctx.moveTo(-10, eyeY - 4); ctx.lineTo(-4, eyeY + 4);
+          ctx.moveTo(-4, eyeY - 4); ctx.lineTo(-10, eyeY + 4);
+          ctx.moveTo(4, eyeY - 4); ctx.lineTo(10, eyeY + 4);
+          ctx.moveTo(10, eyeY - 4); ctx.lineTo(4, eyeY + 4);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = '#fff';
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(-8, eyeY, 6, 0, Math.PI * 2);
+          ctx.arc(8, eyeY, 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath();
+          ctx.arc(-8, eyeY - (growingInput ? 1.5 : 0), 2.8, 0, Math.PI * 2);
+          ctx.arc(8, eyeY - (growingInput ? 1.5 : 0), 2.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Funny mouth
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        if (growingInput && !duckingInput) {
+          ctx.fillStyle = '#ef4444';
+          ctx.arc(0, headRadius * 0.36, 7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else if (duckingInput) {
+          ctx.moveTo(-8, headRadius * 0.38);
+          ctx.lineTo(8, headRadius * 0.38);
+          ctx.stroke();
+        } else {
+          ctx.arc(0, headRadius * 0.25, 8, 0.1 * Math.PI, 0.9 * Math.PI);
+          ctx.stroke();
+        }
+
+        ctx.restore();
+        ctx.globalAlpha = 1;
+      }
+
+      // Draw hazards (pigeon, laundry, street sign, tiny plane)
+      function drawObstacle(ob) {
+        ctx.save();
+        ctx.translate(ob.x, ob.y);
+        if (ob.vx < 0) ctx.scale(-1, 1);
+
+        if (ob.type === 'bird') {
+          const wingY = Math.sin(ob.flap) * 10;
+          ctx.fillStyle = '#475569';
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 2;
+          // Body
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 18, 11, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          // Wing
+          ctx.fillStyle = '#94a3b8';
+          ctx.beginPath();
+          ctx.moveTo(-6, -2);
+          ctx.lineTo(-14, -14 + wingY);
+          ctx.lineTo(8, -4);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          // Beak
+          ctx.fillStyle = '#f97316';
+          ctx.beginPath();
+          ctx.moveTo(16, -3);
+          ctx.lineTo(26, 1);
+          ctx.lineTo(16, 5);
+          ctx.closePath();
+          ctx.fill();
+          // Eye
+          ctx.fillStyle = '#fff';
+          ctx.beginPath();
+          ctx.arc(10, -3, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath();
+          ctx.arc(11, -3, 1.8, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (ob.type === 'laundry') {
+          // Rope
+          ctx.strokeStyle = '#78350f';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(-36, -12);
+          ctx.lineTo(36, -12);
+          ctx.stroke();
+          // Shirts
+          const colors = ['#ef4444', '#38bdf8', '#facc15'];
+          for (let i = 0; i < 3; i++) {
+            const sx = -24 + i * 24;
+            ctx.fillStyle = colors[i];
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 2;
+            ctx.fillRect(sx - 9, -10, 18, 22);
+            ctx.strokeRect(sx - 9, -10, 18, 22);
+          }
+        } else if (ob.type === 'sign') {
+          ctx.fillStyle = '#ef4444';
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.roundRect(-24, -14, 48, 28, 6);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#fff';
+          ctx.font = 'bold 14px Cairo, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('قف!', 0, 1);
+        } else {
+          // Tiny cartoon plane
+          ctx.fillStyle = '#e2e8f0';
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(-28, -9, 56, 18, 9);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#38bdf8';
+          ctx.fillRect(-10, -22, 16, 16);
+          ctx.strokeRect(-10, -22, 16, 16);
+          ctx.fillStyle = '#ef4444';
+          ctx.fillRect(-26, -16, 10, 10);
+        }
+
+        ctx.restore();
+      }
+
+      // Render entire frame
+      function render() {
+        ctx.save();
+        // Micro screen shake on hit
+        if (shakeTimer > 0) {
+          const mag = shakeTimer * 18;
+          ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+        }
+
+        // Dynamic sky gradient based on height (day -> sunset -> space!)
+        let topColor = '#0284c7';
+        let botColor = '#bae6fd';
+        if (heightMeters > 35 && heightMeters <= 95) {
+          const t = (heightMeters - 35) / 60;
+          topColor = lerpColor('#0284c7', '#4c1d95', t);
+          botColor = lerpColor('#bae6fd', '#fb923c', t);
+        } else if (heightMeters > 95) {
+          const t = Math.min(1, (heightMeters - 95) / 70);
+          topColor = lerpColor('#4c1d95', '#020617', t);
+          botColor = lerpColor('#fb923c', '#1e1b4b', t);
+        }
+
+        const grad = ctx.createLinearGradient(0, 0, 0, height);
+        grad.addColorStop(0, topColor);
+        grad.addColorStop(1, botColor);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, width, height);
+
+        // Stars fade in high above the clouds
+        if (heightMeters > 70) {
+          const alpha = Math.min(1, (heightMeters - 70) / 50);
+          ctx.fillStyle = '#fef9c3';
+          for (const s of stars) {
+            const twinkle = 0.5 + 0.5 * Math.sin(time * 3 + s.phase);
+            ctx.globalAlpha = alpha * twinkle;
+            ctx.beginPath();
+            ctx.arc(s.x * width, s.y * height, s.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+        }
+
+        // Clouds
+        for (const c of clouds) {
+          drawCloud(c.x, c.y, c.scale);
+        }
+
+        const pm = getPlayerMetrics();
+
+        // Closing-in neighborhood houses!
+        drawHouses(pm.groundY);
+
+        // Street ground
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(0, pm.groundY, width, height - pm.groundY);
+        ctx.fillStyle = '#64748b';
+        ctx.fillRect(0, pm.groundY, width, 12);
+        // Sidewalk stripes
+        ctx.fillStyle = '#facc15';
+        for (let sx = 0; sx < width; sx += 60) {
+          ctx.fillRect(sx, pm.groundY + 34, 30, 5);
+        }
+
+        // Collectibles (coins)
+        for (const c of collectibles) {
+          const cy = c.y + Math.sin(c.bob) * 5;
+          ctx.save();
+          ctx.translate(c.x, cy);
+          ctx.fillStyle = '#facc15';
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(0, 0, c.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#ca8a04';
+          ctx.font = 'bold 14px Cairo, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('★', 0, 1);
+          ctx.restore();
+        }
+
+        // Player character
+        drawPlayer(pm);
+
+        // Obstacles
+        for (const ob of obstacles) {
+          drawObstacle(ob);
+        }
+
+        // Particles
+        for (const p of particles) {
+          ctx.globalAlpha = Math.max(0, p.life);
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        // Floating texts
+        ctx.font = '900 18px Cairo, sans-serif';
+        ctx.textAlign = 'center';
+        for (const ft of floatingTexts) {
+          ctx.globalAlpha = Math.max(0, ft.life);
+          ctx.strokeStyle = '#0f172a';
+          ctx.lineWidth = 4;
+          ctx.strokeText(ft.text, ft.x, ft.y);
+          ctx.fillStyle = ft.color;
+          ctx.fillText(ft.text, ft.x, ft.y);
+        }
+        ctx.globalAlpha = 1;
+
+        ctx.restore();
+      }
+
+      // Main loop
+      function loop(ts) {
+        const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000 || 0.016));
+        lastTs = ts;
+        update(dt);
+        render();
+        requestAnimationFrame(loop);
+      }
+
+      // Event Listeners (Keyboard + Mouse + Touch)
+      btnStart.addEventListener('click', startGame);
+      btnRestart.addEventListener('click', startGame);
+      btnResume.addEventListener('click', togglePause);
+      btnPause.addEventListener('click', togglePause);
+
+      btnMute.addEventListener('click', () => {
+        muted = !muted;
+        btnMute.textContent = muted ? '🔇' : '🔊';
+      });
+
+      // Keyboard controls
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+          e.preventDefault();
+          if (state === 'start' || state === 'gameover') {
+            startGame();
+            return;
+          }
+          initAudio();
+          growingInput = true;
+          btnGrow.classList.add('active');
+        } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+          e.preventDefault();
+          duckingInput = true;
+          btnDuck.classList.add('active');
+        } else if (e.code === 'KeyP' || e.code === 'Escape') {
+          if (state === 'playing' || state === 'paused') togglePause();
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+          growingInput = false;
+          btnGrow.classList.remove('active');
+        } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+          duckingInput = false;
+          btnDuck.classList.remove('active');
+        }
+      });
+
+      // Helper for hold buttons (touch & mouse)
+      function bindHold(el, onStart, onEnd) {
+        const start = (e) => {
+          e.preventDefault();
+          initAudio();
+          onStart();
+          el.classList.add('active');
+        };
+        const end = (e) => {
+          e.preventDefault();
+          onEnd();
+          el.classList.remove('active');
+        };
+        el.addEventListener('pointerdown', start);
+        el.addEventListener('pointerup', end);
+        el.addEventListener('pointercancel', end);
+        el.addEventListener('pointerleave', end);
+      }
+
+      bindHold(btnGrow, () => { growingInput = true; }, () => { growingInput = false; });
+      bindHold(btnDuck, () => { duckingInput = true; }, () => { duckingInput = false; });
+
+      // Tapping directly on the canvas also stretches the character
+      canvas.addEventListener('pointerdown', (e) => {
+        if (state !== 'playing') return;
+        e.preventDefault();
+        initAudio();
+        growingInput = true;
+        btnGrow.classList.add('active');
+      });
+      window.addEventListener('pointerup', () => {
+        growingInput = false;
+        btnGrow.classList.remove('active');
+      });
+
+      // Start rendering loop
+      lastTs = performance.now();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
