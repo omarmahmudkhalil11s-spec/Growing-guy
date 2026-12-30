@@ -1563,11 +1563,18 @@ let own=get('own',[0]),cur=get('cur',0),wallet=get('wallet',0),conn=null,peer=nu
 window.SKIN=skins[cur][2];
 function show(title,btns){fx.innerHTML='<h2>'+title+'</h2>';fx.style.display='flex';btns.forEach(([t,f])=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;fx.appendChild(b)})}
 const close=()=>fx.style.display='none';
-function menu(){show('القائمة · 🪙 '+wallet,[['▶️ العب',close],['👕 محل اللبس',shop],['🎚️ الصعوبة: '+['سهل','متوسط','صعب'][get('diff',1)],()=>{set('diff',(get('diff',1)+1)%3);menu()}],['🐦 زعيم الطيور',()=>fight('human')],['🌐 العب مع صاحبك',online],['✖️ رجوع',close]])}
+function menu(){show('القائمة · 🪙 '+wallet,[['▶️ العب',close],['📖 القصة',tell],['👕 محل اللبس',shop],['🎚️ الصعوبة: '+['سهل','متوسط','صعب'][get('diff',1)],()=>{set('diff',(get('diff',1)+1)%3);menu()}],['🐦 زعيم الطيور',()=>fight('human')],['🌐 العب مع صاحبك',online],['✖️ رجوع',close]])}
 function shop(){show('محل اللبس · 🪙 '+wallet,skins.map(([n,p],i)=>[n+(i==cur?' ✅':own.includes(i)?'':' 🪙'+p),()=>{if(!own.includes(i)){if(wallet<p)return;wallet-=p;own.push(i)}cur=i;window.SKIN=skins[i][2];set('own',own);set('cur',cur);set('wallet',wallet);shop()}]).concat([['رجوع',menu]]))}
 $('mb').onclick=()=>{const p=$('btn-pause');if(p&&p.offsetParent&&$('gameover-overlay').classList.contains('hidden'))p.click();menu()};
 let was=false;new MutationObserver(()=>{const o=$('gameover-overlay'),on=!o.classList.contains('hidden');if(on&&!was){const m=o.innerText.match(/(\d+)\s*🪙/);if(m){wallet+=+m[1];set('wallet',wallet)}}was=on}).observe($('gameover-overlay'),{attributes:true});
-window.boss=()=>show('🦅 الصقر الزعيم ظهر!',[['⚔️ واجهه',()=>fight('human')],['مش دلوقتي',close]]);
+window.boss=()=>show(boss[get('ch',0)].join(' ')+' ظهر!',[['⚔️ واجهه',()=>fight('human')],['مش دلوقتي',close]]);
+const story=[
+'حمادة كان أقصر واحد في الحتة. في يوم أكل تفاحة غريبة وقفت في زوره، ومن ساعتها بقى بيطول ويطلع منه شعاع! بس ملك الطيور عايز التفاحة، وبعتله الصقر.',
+'الصقر وقع! وهو بيهرب قال: «الملك خطف كل غسيل الحتة». طنط أم سيد زعلانة جداً.. والبومة حارسة السطوح مستنياك.',
+'البومة نامت أخيراً! ورجّعت الغسيل. فاضل ملك الطيور نفسه، الطاووس المغرور، فوق السحاب.',
+'كسبت! الملك اعتذر ووعد مفيش بيض على دماغ حد تاني. وحمادة بقى أطول بطل في الحتة. النهاية 🎉'];
+const boss=[['🦅','الصقر'],['🦉','البومة'],['🦚','الملك الطاووس'],['🦚','الملك الطاووس']];
+function tell(){const i=get('ch',0);show(i<3?'📖 الفصل '+(i+1):'📖 النهاية',[['▶️ يلا',()=>{close();if(!$('gameover-overlay').classList.contains('hidden')||$('btn-start').offsetParent)$('btn-start').click()}],['من الأول',()=>{set('ch',0);tell()}],['رجوع',menu]]);const t=document.createElement('p');t.textContent=story[i];t.style.cssText='max-width:320px;line-height:1.8;font-size:18px';fx.children[0].after(t)}
 function online(){show('جاري الاتصال...',[['رجوع',menu]]);if(window.Peer)return lobby();const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js';s.onload=lobby;s.onerror=()=>show('محتاج نت',[['رجوع',menu]]);document.head.appendChild(s)}
 const fail=()=>{stop();show('الاتصال فشل أو اتقطع',[['رجوع',menu]])};
 function lobby(){show('العب مع صاحبك',[['👑 أنا ملك الطيور (اعمل أوضة)',()=>host('bird')],['🧍 أنا الإنسان (اعمل أوضة)',()=>host('human')],['🔑 ادخل بكود',join],['رجوع',menu]])}
@@ -1576,8 +1583,8 @@ function host(role){reset();const code=''+Math.floor(1000+Math.random()*9000);pe
 function join(){const code=prompt('اكتب الكود');if(!code)return;reset();peer=new Peer();peer.on('error',fail);peer.on('open',()=>{conn=peer.connect('wahed-'+code.trim());conn.on('data',data);conn.on('close',fail)})}
 function data(d){if(d.role)return fight(d.role);if(!R)return;if(R.me=='bird'){if(d.s){Object.assign(R,d.s);if(d.s.end)end(d.s.end)}}else{if(d.bx!=null)R.bx=d.bx;if(d.egg)R.eggs.push({x:d.egg,y:.18})}}
 function stop(){if(R)cancelAnimationFrame(R.id);R=null;ar.style.display='none'}
-function end(w){const me=R.me,net=!!conn;stop();show(w==me?'🏆 كسبت!':'😵 خسرت',[['تاني',()=>net?(reset(),lobby()):fight('human')],['كمّل الجولة',()=>{reset();close()}],['القائمة',()=>{reset();menu()}]])}
-function fight(me){stop();close();ar.width=innerWidth;ar.height=innerHeight;ar.style.display='block';R={me,hx:.5,bx:.5,hp:10,lives:3,eggs:[],beam:0,cd:0,t:0,inv:0,last:performance.now()};R.id=requestAnimationFrame(tick)}
+function end(w){const me=R.me,net=!!conn;stop();if(w=='human'&&!net){set('ch',Math.min(get('ch',0)+1,3));return tell()}show(w==me?'🏆 كسبت!':'😵 خسرت',[['تاني',()=>net?(reset(),lobby()):fight('human')],['كمّل الجولة',()=>{reset();close()}],['القائمة',()=>{reset();menu()}]])}
+function fight(me){stop();close();ar.width=innerWidth;ar.height=innerHeight;ar.style.display='block';R={me,hx:.5,bx:.5,hp:conn?10:10+Math.min(get('ch',0),2)*4,lives:3,eggs:[],beam:0,cd:0,t:0,inv:0,last:performance.now()};R.id=requestAnimationFrame(tick)}
 let tx=.5;
 ar.onpointerdown=e=>{if(!R)return;tx=e.clientX/ar.width;if(e.clientY>ar.height*.85){if(R.me=='human'){if(R.cd<=0){R.beam=.25;R.cd=.8;if(Math.abs(R.hx-R.bx)<.12)R.hp--}}else if(R.cd<=0){R.cd=.55;conn.send({egg:R.bx});R.eggs.push({x:R.bx,y:.18})}tx=R.me=='human'?R.hx:R.bx}};
 ar.onpointermove=e=>{if(e.buttons&&e.clientY<ar.height*.85)tx=e.clientX/ar.width};
@@ -1588,10 +1595,10 @@ R.eggs.forEach(e=>e.y+=dt*.45*[0.7,1,1.4][+(localStorage.getItem('diff')??1)]);
 if(h)R.eggs=R.eggs.filter(e=>{if(e.y>.68&&e.y<.8&&Math.abs(e.x-R.hx)<.08&&R.inv<=0){R.lives--;R.inv=1;return false}return e.y<1});else R.eggs=R.eggs.filter(e=>e.y<.8);
 g.clearRect(0,0,W,H);g.textAlign='center';
 if(R.beam>0){g.fillStyle='#fde047';g.fillRect(R.hx*W-7,H*.15,14,H*.57)}
-g.font='70px serif';g.fillText('🦅',R.bx*W,H*.18);g.font='28px serif';g.fillText('👑',R.bx*W,H*.18-60);
+g.font='70px serif';g.fillText(boss[conn?0:get('ch',0)][0],R.bx*W,H*.18);g.font='28px serif';g.fillText('👑',R.bx*W,H*.18-60);
 R.eggs.forEach(e=>g.fillText('🥚',e.x*W,e.y*H));
 g.globalAlpha=R.inv>0?.5:1;const x=R.hx*W,y=H*.72;g.fillStyle=window.SKIN[0];g.fillRect(x-18,y+15,36,45);g.fillStyle=window.SKIN[1];g.fillRect(x-16,y+60,12,30);g.fillRect(x+4,y+60,12,30);g.fillStyle='#fde68a';g.beginPath();g.arc(x,y,20,0,7);g.fill();g.fillStyle='#dc2626';g.beginPath();g.arc(x,y+17,4,0,7);g.fill();g.globalAlpha=1;
-g.fillStyle='#fff';g.font='700 18px Cairo,sans-serif';g.fillText('الزعيم '+R.hp+'/10   ❤️ '+R.lives,W/2,30);
+g.fillStyle='#fff';g.font='700 18px Cairo,sans-serif';g.fillText('الزعيم '+R.hp+'   ❤️ '+R.lives,W/2,30);
 g.fillStyle='#facc15';g.fillRect(20,H*.88,W-40,H*.09);g.fillStyle='#0f172a';g.fillText(h?'⚡ شعاع تفاحة آدم':'🥚 ارمي بيضة',W/2,H*.94);
 const w=R.hp<=0?'human':R.lives<=0?'bird':null;
 if(h&&conn&&conn.open)conn.send({s:{hx:R.hx,hp:R.hp,lives:R.lives,beam:R.beam,end:w}});if(!h&&conn&&conn.open)conn.send({bx:R.bx});
