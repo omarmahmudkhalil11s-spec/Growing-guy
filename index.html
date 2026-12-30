@@ -1071,7 +1071,7 @@
 
         // Legs
         const hipY = groundY - Math.min(48, visualHeight * 0.34);
-        ctx.strokeStyle = '#1e3a8a';
+        ctx.strokeStyle = ((window.SKIN||[])[1]||'#1e3a8a');
         ctx.lineWidth = 10;
         ctx.lineCap = 'round';
 
@@ -1083,7 +1083,7 @@
         ctx.stroke();
 
         // Shoes
-        ctx.fillStyle = '#dc2626';
+        ctx.fillStyle = ((window.SKIN||[])[2]||'#dc2626');
         ctx.strokeStyle = '#0f172a';
         ctx.lineWidth = 2.5;
         ctx.beginPath();
@@ -1118,7 +1118,7 @@
         ctx.stroke();
 
         // Shirt / Torso
-        ctx.fillStyle = '#22c55e';
+        ctx.fillStyle = (window.SKIN||['#22c55e'])[0];
         ctx.strokeStyle = '#0f172a';
         ctx.lineWidth = 3;
         ctx.beginPath();
@@ -1507,5 +1507,54 @@
       requestAnimationFrame(loop);
     })();
   </script>
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');</script>
+<style>
+#fx{position:fixed;inset:0;z-index:99;background:#0f172a;color:#fff;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;font-family:Cairo,sans-serif;direction:rtl;text-align:center}
+#fx button,#fx input,#mb{font:700 18px Cairo,sans-serif;padding:10px 18px;border-radius:12px;border:0;background:#facc15;color:#0f172a}
+#ar{position:fixed;inset:0;z-index:100;display:none;background:#1e1b4b;touch-action:none}
+#mb{position:fixed;z-index:50;left:10px;bottom:10px}
+</style><button id="mb">☰ القائمة</button><div id="fx"></div><canvas id="ar"></canvas>
+<script>(()=>{
+const $=id=>document.getElementById(id),fx=$('fx'),ar=$('ar'),g=ar.getContext('2d');
+const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const skins=[['الأساسي',0,['#22c55e','#1e3a8a','#dc2626']],['النينجا',10,['#111827','#374151','#000000']],['الملك',25,['#7c3aed','#facc15','#b45309']],['البطل',40,['#2563eb','#dc2626','#facc15']]];
+let own=get('own',[0]),cur=get('cur',0),wallet=get('wallet',0),conn=null,peer=null,R=null;
+window.SKIN=skins[cur][2];
+function show(title,btns){fx.innerHTML='<h2>'+title+'</h2>';fx.style.display='flex';btns.forEach(([t,f])=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;fx.appendChild(b)})}
+const close=()=>fx.style.display='none';
+function menu(){show('القائمة · 🪙 '+wallet,[['▶️ العب',close],['👕 محل اللبس',shop],['🐦 زعيم الطيور',()=>fight('human')],['🌐 العب مع صاحبك',online],['✖️ رجوع',close]])}
+function shop(){show('محل اللبس · 🪙 '+wallet,skins.map(([n,p],i)=>[n+(i==cur?' ✅':own.includes(i)?'':' 🪙'+p),()=>{if(!own.includes(i)){if(wallet<p)return;wallet-=p;own.push(i)}cur=i;window.SKIN=skins[i][2];set('own',own);set('cur',cur);set('wallet',wallet);shop()}]).concat([['رجوع',menu]]))}
+$('mb').onclick=()=>{const p=$('btn-pause');if(p&&p.offsetParent&&$('gameover-overlay').classList.contains('hidden'))p.click();menu()};
+let was=false;new MutationObserver(()=>{const o=$('gameover-overlay'),on=!o.classList.contains('hidden');if(on&&!was){const m=o.innerText.match(/(\d+)\s*🪙/);if(m){wallet+=+m[1];set('wallet',wallet)}setTimeout(()=>show('👑🐦 زعيم الطيور ظهر!',[['⚔️ واجهه',()=>fight('human')],['مش دلوقتي',close]]),900)}was=on}).observe($('gameover-overlay'),{attributes:true});
+function online(){show('جاري الاتصال...',[['رجوع',menu]]);if(window.Peer)return lobby();const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js';s.onload=lobby;s.onerror=()=>show('محتاج نت',[['رجوع',menu]]);document.head.appendChild(s)}
+const fail=()=>{stop();show('الاتصال فشل أو اتقطع',[['رجوع',menu]])};
+function lobby(){show('العب مع صاحبك',[['👑 أنا ملك الطيور (اعمل أوضة)',()=>host('bird')],['🧍 أنا الإنسان (اعمل أوضة)',()=>host('human')],['🔑 ادخل بكود',join],['رجوع',menu]])}
+function reset(){if(peer)peer.destroy();peer=null;conn=null}
+function host(role){reset();const code=''+Math.floor(1000+Math.random()*9000);peer=new Peer('wahed-'+code);peer.on('error',fail);show('ابعت الكود لصاحبك: '+code,[['إلغاء',()=>{reset();menu()}]]);peer.on('connection',c=>{conn=c;c.on('open',()=>{c.send({role:role=='bird'?'human':'bird'});fight(role)});c.on('data',data);c.on('close',fail)})}
+function join(){const code=prompt('اكتب الكود');if(!code)return;reset();peer=new Peer();peer.on('error',fail);peer.on('open',()=>{conn=peer.connect('wahed-'+code.trim());conn.on('data',data);conn.on('close',fail)})}
+function data(d){if(d.role)return fight(d.role);if(!R)return;if(R.me=='bird'){if(d.s){Object.assign(R,d.s);if(d.s.end)end(d.s.end)}}else{if(d.bx!=null)R.bx=d.bx;if(d.egg)R.eggs.push({x:d.egg,y:.18})}}
+function stop(){if(R)cancelAnimationFrame(R.id);R=null;ar.style.display='none'}
+function end(w){const me=R.me,net=!!conn;stop();show(w==me?'🏆 كسبت!':'😵 خسرت',[['تاني',()=>net?(reset(),lobby()):fight('human')],['القائمة',()=>{reset();menu()}]])}
+function fight(me){stop();close();ar.width=innerWidth;ar.height=innerHeight;ar.style.display='block';R={me,hx:.5,bx:.5,hp:10,lives:3,eggs:[],beam:0,cd:0,t:0,inv:0,last:performance.now()};R.id=requestAnimationFrame(tick)}
+let tx=.5;
+ar.onpointerdown=e=>{if(!R)return;tx=e.clientX/ar.width;if(e.clientY>ar.height*.85){if(R.me=='human'){if(R.cd<=0){R.beam=.25;R.cd=.8;if(Math.abs(R.hx-R.bx)<.12)R.hp--}}else if(R.cd<=0){R.cd=.55;conn.send({egg:R.bx});R.eggs.push({x:R.bx,y:.18})}tx=R.me=='human'?R.hx:R.bx}};
+ar.onpointermove=e=>{if(e.buttons&&e.clientY<ar.height*.85)tx=e.clientX/ar.width};
+function tick(now){const dt=Math.min((now-R.last)/1000,.05),W=ar.width,H=ar.height,h=R.me=='human';R.last=now;R.cd-=dt;R.beam-=dt;R.inv-=dt;
+const k=h?'hx':'bx';R[k]+=Math.max(-dt*.8,Math.min(dt*.8,tx-R[k]));
+if(h&&!conn){R.bx=.5+.38*Math.sin(now/900);R.t-=dt;if(R.t<=0){R.t=.8;R.eggs.push({x:R.bx,y:.18})}}
+R.eggs.forEach(e=>e.y+=dt*.45);
+if(h)R.eggs=R.eggs.filter(e=>{if(e.y>.68&&e.y<.8&&Math.abs(e.x-R.hx)<.08&&R.inv<=0){R.lives--;R.inv=1;return false}return e.y<1});else R.eggs=R.eggs.filter(e=>e.y<.8);
+g.clearRect(0,0,W,H);g.textAlign='center';
+if(R.beam>0){g.fillStyle='#fde047';g.fillRect(R.hx*W-7,H*.15,14,H*.57)}
+g.font='70px serif';g.fillText('🦅',R.bx*W,H*.18);g.font='28px serif';g.fillText('👑',R.bx*W,H*.18-60);
+R.eggs.forEach(e=>g.fillText('🥚',e.x*W,e.y*H));
+g.globalAlpha=R.inv>0?.5:1;const x=R.hx*W,y=H*.72;g.fillStyle=window.SKIN[0];g.fillRect(x-18,y+15,36,45);g.fillStyle=window.SKIN[1];g.fillRect(x-16,y+60,12,30);g.fillRect(x+4,y+60,12,30);g.fillStyle='#fde68a';g.beginPath();g.arc(x,y,20,0,7);g.fill();g.fillStyle='#dc2626';g.beginPath();g.arc(x,y+17,4,0,7);g.fill();g.globalAlpha=1;
+g.fillStyle='#fff';g.font='700 18px Cairo,sans-serif';g.fillText('الزعيم '+R.hp+'/10   ❤️ '+R.lives,W/2,30);
+g.fillStyle='#facc15';g.fillRect(20,H*.88,W-40,H*.09);g.fillStyle='#0f172a';g.fillText(h?'⚡ شعاع تفاحة آدم':'🥚 ارمي بيضة',W/2,H*.94);
+const w=R.hp<=0?'human':R.lives<=0?'bird':null;
+if(h&&conn&&conn.open)conn.send({s:{hx:R.hx,hp:R.hp,lives:R.lives,beam:R.beam,end:w}});if(!h&&conn&&conn.open)conn.send({bx:R.bx});
+if(w&&h){if(w=='human'){wallet+=20;set('wallet',wallet)}return end(w)}
+if(R)R.id=requestAnimationFrame(tick)}
+})();</script>
 </body>
 </html>
