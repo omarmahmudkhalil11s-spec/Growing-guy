@@ -563,7 +563,7 @@
       let maxHeightReached = 1.7;
       let duckAmount = 0; // 0 = upright, 1 = fully ducked
       let coins = 0;
-      let lives = 3;
+      let lives = 100;
       let invulnTimer = 0;
       let wobbleTimer = 0;
       let shakeTimer = 0;
@@ -589,12 +589,87 @@
       let eggs = [], kills = 0, zapCd = 0, zap = null, eggHits = 0;
       const zapBtn = document.getElementById('zap');
       const boomBtn = document.createElement('button');
-      boomBtn.textContent = '💥 انفجار';
+      boomBtn.textContent = '💥 انفجار'; boomBtn.id = 'boom';
       boomBtn.style.cssText = 'position:fixed;z-index:50;right:12px;bottom:215px;font:700 18px Cairo,sans-serif;padding:12px;border:0;border-radius:50px;background:#ef4444;color:#fff;opacity:.4;display:none';
       boomBtn.disabled = true; document.body.appendChild(boomBtn);
       const fightBtn = document.createElement('button'); fightBtn.textContent = '⚔️ واجه الزعيم';
       fightBtn.style.cssText = 'position:fixed;z-index:50;left:50%;top:165px;transform:translateX(-50%);display:none;font:700 18px Cairo,sans-serif;padding:8px 20px;border-radius:30px;border:2px solid #fde047;background:#b91c1c;color:#fff';
       document.body.appendChild(fightBtn);
+      const legend = () => !!(window.SKIN && window.SKIN[5] === 'legend');
+      const shield = n => legend() ? Math.ceil(n / 2) : n;
+      setInterval(() => { if (legend() && state === 'playing') zapBtn.click(); }, 400);
+      // Treasure chests appear now and then
+      const chest = document.createElement('button'); chest.textContent = '🎁';
+      chest.style.cssText = 'position:fixed;z-index:49;display:none;font-size:34px;background:none;border:0;filter:drop-shadow(0 0 12px #fde047)';
+      document.body.appendChild(chest);
+      setInterval(() => { if (state !== 'playing' || chest.style.display === 'block') return; chest.style.left = 20 + Math.random() * 60 + '%'; chest.style.top = 45 + Math.random() * 12 + '%'; chest.style.display = 'block'; setTimeout(() => chest.style.display = 'none', 6000); }, 25000);
+      chest.addEventListener('click', () => { chest.style.display = 'none'; if (state !== 'playing') return; const n = 20 + Math.floor(Math.random() * 40); window.addCoins(n); lives = Math.min(100, lives + 15); updateHud(); showBubble('كنز! +' + n + ' 🪙', true); });
+      setInterval(() => { if (state !== 'playing') chest.style.display = 'none'; }, 200);
+      // Main story, unlocked by defeating bosses
+      const saga = [
+        [0, 'ليلة الخطف', 'كنت نايم لما سمعت أختك «نور» بتصرخ. سرب حمام أسود شالها من الشباك، ووراه ملك الطيور. وقع منه حاجة: تفاحة غريبة. أكلتها، ووقفت في زورك.. ومن يومها رقبتك بتطول ومنها بيطلع نار.'],
+        [1, 'أول ريشة', 'الزعيم وقع وساب ريشة سودا. الحكيم قال: «17 زعيم، كل واحد معاه ريشة. اجمعهم وباب العرش هيتفتح».'],
+        [4, 'الخيانة', 'عرفت إن التفاحة ما وقعتش بالصدفة. الملك كان عايزك تاكلها، علشان قوتها تكبر جواك وياخدها منك بعدين.'],
+        [8, 'رسالة نور', 'لقيت ورقة بخط أختك: «متجيش.. ده فخ». بس إنت مش هتسيبها. نص الريش بقى معاك.'],
+        [12, 'السر', 'ملك الطيور كان زمان إنسان طيب، أكل نفس التفاحة وطمع في قوتها لحد ما اتحول. لو مخدتش بالك، هتبقى زيه.'],
+        [17, 'النهاية', 'كسرت العرش ورجعت نور. والملك رجع إنسان وبيعيط. بصيت للتفاحة جواك.. وقررت تستعملها تحمي مش تحكم. انتهت الحكاية، يا بطل.']];
+      let chapter = +localStorage.getItem('saga') || 0;
+      setInterval(() => {
+        const part_ = saga[chapter];
+        if (state !== 'playing' || !part_ || beaten.size < part_[0] || bigb) return;
+        togglePause(); mapBox.innerHTML = ''; mapBox.style.display = 'flex';
+        for (const [tag, text] of [['h3', '📖 ' + part_[1]], ['p', part_[2]]]) { const e = document.createElement(tag); e.textContent = text; mapBox.appendChild(e); }
+        const ok = document.createElement('button'); ok.textContent = 'كمّل ▶'; ok.onclick = () => { mapBox.style.display = 'none'; togglePause(); }; mapBox.appendChild(ok);
+        localStorage.setItem('saga', ++chapter);
+      }, 700);
+      const zapLvl = () => Math.min(5, Math.max(1, +localStorage.getItem('zapLvl') || 1));
+      const zapSpeed = () => 1 - (zapLvl() - 1) * 0.15;
+      window.upgradeZap = () => {
+        const lvl = zapLvl(), price = lvl * 60, coins = window.getCoins();
+        if (lvl >= 5) return alert('تفاحة آدم في أقصى مستوى 💪');
+        if (coins < price) return alert('مستوى ' + lvl + '/5. التطوير محتاج ' + price + ' عملة، ومعاك ' + coins);
+        if (confirm('تطور تفاحة آدم لمستوى ' + (lvl + 1) + ' بـ' + price + ' عملة؟')) { window.addCoins(-price); localStorage.setItem('zapLvl', lvl + 1); alert('بقت مستوى ' + (lvl + 1) + ' ⚡'); }
+      };
+      // Daily challenges and a friends leaderboard
+      const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
+      const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+      const freshDay = () => { const d = new Date().toDateString(), n = new Date().getDate(); return { d, goals: [['اقتل طيور', 'k', 10 + n % 3 * 5], ['وصّل طولك (متر)', 'h', 20 + n % 4 * 10], [n % 2 ? 'خلّص مهمة لشخص' : 'اهزم زعيم', n % 2 ? 'q' : 'b', 1]], v: { k: 0, h: 0, q: 0, b: 0 }, paid: [] }; };
+      let day = load('daily', null), seenK = 0, seenQ = null, seenB = null, board = load('board', []);
+      let best = load('best', { h: 0, k: 0 });
+      setInterval(() => {
+        if (!day || day.d !== new Date().toDateString()) day = freshDay();
+        if (state !== 'playing') return;
+        day.v.k += Math.max(0, kills - seenK); seenK = kills;
+        day.v.q += done.size - (seenQ ?? done.size); seenQ = done.size;
+        day.v.b += beaten.size - (seenB ?? beaten.size); seenB = beaten.size;
+        day.v.h = Math.max(day.v.h, Math.floor(heightMeters));
+        best = { h: Math.max(best.h, +heightMeters.toFixed(1)), k: Math.max(best.k, kills) };
+        day.goals.forEach((g, i) => { if (!day.paid.includes(i) && day.v[g[1]] >= g[2]) { day.paid.push(i); window.addCoins(50); showBubble('خلصت تحدي اليوم! +50 🪙', true); } });
+        store('daily', day); store('best', best);
+      }, 500);
+      window.openBoard = () => {
+        if (!day || day.d !== new Date().toDateString()) day = freshDay();
+        const wasPlaying = state === 'playing'; if (wasPlaying) togglePause();
+        document.getElementById('fx').style.display = 'none';
+        mapBox.innerHTML = ''; mapBox.style.display = 'flex'; mapBox.style.zIndex = 101;
+        const add = (tag, text, click) => { const e = document.createElement(tag); e.textContent = text; if (click) e.onclick = click; mapBox.appendChild(e); return e; };
+        add('h3', '🎯 تحديات النهارده (كل واحد 50 🪙)');
+        day.goals.forEach((g, i) => add('p', (day.paid.includes(i) ? '✅ ' : '⬜ ') + g[0] + ': ' + Math.min(day.v[g[1]], g[2]) + '/' + g[2]));
+        add('h3', '🏆 جدول الأرقام');
+        const me = { n: load('myname', 'أنا'), h: best.h, k: best.k };
+        [me, ...board.filter(x => x.n !== me.n)].sort((a, b) => b.h - a.h).forEach((x, i) => add('p', (i + 1) + '. ' + x.n + ' · ' + x.h + ' م · ' + x.k + ' طير'));
+        add('button', '📤 ابعت رقمي لصحابي', async () => {
+          const name = prompt('اسمك إيه؟', me.n); if (!name) return; const n = name.replace(/\|/g, '').slice(0, 14); store('myname', n);
+          const text = '🏆|' + n + '|' + best.h + '|' + best.k + '| اكسر رقمي في واحد بيطول';
+          try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); alert('اتنسخ، الزقه في الجروب'); } } catch (e) { prompt('انسخ الرسالة دي', text); }
+        });
+        add('button', '📥 ضيف رقم صاحبي', () => {
+          const m = (prompt('الزق رسالة صاحبك') || '').match(/🏆\|([^|]{1,14})\|([\d.]+)\|(\d+)/); if (!m) return;
+          board = board.filter(x => x.n !== m[1]); board.push({ n: m[1], h: +m[2], k: +m[3] }); board.sort((a, b) => b.h - a.h); board = board.slice(0, 10); store('board', board);
+          if (wasPlaying) togglePause(); window.openBoard();
+        });
+        add('button', 'رجوع', () => { mapBox.style.display = 'none'; mapBox.style.zIndex = ''; if (wasPlaying) togglePause(); });
+      };
       const talkBtn = document.createElement('button'); talkBtn.textContent = '💬 اسمع حكايته';
       talkBtn.style.cssText = 'position:fixed;z-index:50;left:50%;top:205px;transform:translateX(-50%);display:none;font:700 16px Cairo,sans-serif;padding:8px 18px;border-radius:30px;border:1px solid #fde047;background:#1e293b;color:#fff';
       document.body.appendChild(talkBtn);
@@ -614,7 +689,7 @@
         const close = () => { mapBox.style.display = 'none'; togglePause(); };
         places.forEach((n, i) => {
           const b = document.createElement('button'), target = quest && i === (quest.need ? (quest.count >= quest.need ? quest.from : -1) : quest.carrying ? quest.from : quest.target);
-          b.textContent = (i === region ? '📍 ' : '') + (seen.has(i) ? n : '؟؟؟') + (target ? ' ❗' : '') + (bossArea(i) ? (beaten.has(i) ? ' ✅' : ' ⚔️') : '');
+          b.textContent = (i === region ? '📍 ' : '') + (seen.has(i) ? n : '؟؟؟') + (target ? ' ❗' : '') + (bossArea(i) ? (beaten.has(i) ? ' ✅' : i === nextBoss() ? ' ⚔️' : ' 🔒') : '');
           if (i === region) b.className = 'here';
           b.disabled = !seen.has(i) || !!bigb;
           b.onclick = () => { region = i; playerX = 0; obstacles.length = 0; eggs.length = 0; close(); };
@@ -638,21 +713,22 @@
         if (state !== 'playing' || zapCd > 0) return;
         const pm = getPlayerMetrics();
         if (bigb) {
-          zapCd = 0.5; zap = { x: bigb.x, y: 110, t: 0.15 }; spawnBurst(bigb.x, 110, '#fde047', 10);
-          if (--bigb.hp <= 0 && bigb.area !== undefined) {
+          zapCd = 0.5 * zapSpeed(); zap = { x: bigb.x, y: 110, t: 0.15 }; spawnBurst(bigb.x, 110, '#fde047', 10);
+          if ((bigb.hp -= 1 + Math.floor((zapLvl() - 1) / 2)) <= 0 && bigb.area !== undefined) {
             beaten.add(bigb.area); try { localStorage.setItem('beaten', JSON.stringify([...beaten])); } catch (e) {}
-            bigb = null; eggs.length = 0; if (lives < 3) lives++; updateHud();
-            showBubble(beaten.size >= 17 ? 'هزمت الـ17 زعيم! إنت الأسطورة 🏆' : 'كسبت! (' + beaten.size + '/17)', true); return; }
+            bigb = null; eggs.length = 0; lives = Math.min(100, lives + 30); updateHud();
+            window.addCoins(100); showBubble(beaten.size >= 17 ? 'هزمت الـ17 زعيم! إنت الأسطورة 🏆' : 'كسبت! (' + beaten.size + '/17)', true); return; }
           if (bigb.hp <= 0) { bigb = null; eggs.length = 0; mission++; regionKills = 0; showBubble('الزعيم وقع! 🎉', true); if (mission === 4) showBubble('خلصت كل المهام، إنت البطل! 🏆', true); }
           return;
         }
         const i = obstacles.findIndex(o => o.type === 'bird' && o.x > 0 && o.x < width);
         if (i < 0) return;
         const o = obstacles.splice(i, 1)[0];
-        zapCd = 0.7; zap = { x: o.x, y: o.y, t: 0.15 };
+        zapCd = 0.7 * zapSpeed(); zap = { x: o.x, y: o.y, t: 0.15 };
+        if (zapLvl() >= 3) { const j = obstacles.findIndex(b => b.type === 'bird' && b.x > 0 && b.x < width); if (j >= 0) { const b = obstacles.splice(j, 1)[0]; spawnBurst(b.x, b.y, '#a5f3fc', 14); kills++; progress(); } }
         spawnBurst(o.x, o.y, '#fde047', 14);
         kills++;
-        if (kills % 8 === 0 && lives < 3) { lives++; updateHud(); showBubble('رجعلك قلب ❤️', true); }
+        if (kills % 8 === 0 && lives < 100) { lives = Math.min(100, lives + 25); updateHud(); showBubble('صحتك زادت ➕', true); }
         if (kills % 5 === 0) { boomBtn.disabled = false; boomBtn.style.opacity = 1; showBubble('قوة الانفجار جاهزة 💥', true); }
         zapBtn.textContent = '⚡';
         progress();
@@ -740,7 +816,7 @@
       function updateHud() {
         hudHeight.textContent = `${heightMeters.toFixed(1)} م`;
         hudCoins.textContent = coins;
-        hudHearts.textContent = lives > 0 ? '❤️'.repeat(lives) + '🖤'.repeat(3 - lives) : '🖤🖤🖤';
+        hudHearts.innerHTML = '<span style="display:inline-block;width:110px;height:12px;background:#0008;border:1px solid #fff8;border-radius:8px;overflow:hidden;vertical-align:middle;direction:ltr"><i style="display:block;height:100%;width:' + Math.max(0, lives) + '%;background:' + (lives > 50 ? '#22c55e' : lives > 25 ? '#f59e0b' : '#ef4444') + '"></i></span> ' + Math.max(0, lives);
       }
 
       function resetGame() {
@@ -748,7 +824,7 @@
         maxHeightReached = 1.7;
         duckAmount = 0;
         coins = 0;
-        lives = 3;
+        lives = 100;
         invulnTimer = 0;
         wobbleTimer = 0;
         shakeTimer = 0;
@@ -898,7 +974,7 @@
         // Growth mechanics
         const passiveGrowth = 0; // Slowly grows automatically
         const activeGrowth = growingInput && !duckingInput ? 4.8 + Math.min(4.5, heightMeters * 0.04) : 0;
-        const duckShrink = duckingInput ? -1.4 : 0;
+        const duckShrink = duckingInput ? -(4.8 + Math.min(4.5, heightMeters * 0.04)) : 0;
 
         heightMeters = Math.max(1.7, heightMeters + (passiveGrowth + activeGrowth + duckShrink) * dt);
         if (heightMeters > maxHeightReached) {
@@ -1002,7 +1078,7 @@
             const d = Math.hypot(pm.centerX - closestX, pm.headY - closestY);
             if (d < pm.headRadius * 0.82) {
               ob.hit = true;
-              lives -= 1;
+              lives -= shield(25);
               invulnTimer = 1.25;
               wobbleTimer = 0.65;
               shakeTimer = 0.35;
@@ -1047,6 +1123,8 @@
           if (part > 0) { part = 0; region = (region + 1) % places.length; }
           else if (part < 0) { part = 0; region = (region + places.length - 1) % places.length; } playerX = -moveDir * (edge - 20); obstacles.length = 0; eggs.length = 0;
         }
+        fightBtn.style.display = state === 'playing' && !bigb && region === nextBoss() ? 'block' : 'none';
+        if (bossArea(region) && !beaten.has(region) && region !== nextBoss() && region !== lockedSeen) { lockedSeen = region; showBubble('🔒 اهزم زعيم ' + places[nextBoss()] + ' الأول', true); }
         if (bigb) {
           obstacles.length = 0;
           bigb.x = width / 2 + Math.sin(performance.now() / 900) * width * 0.35;
@@ -1064,7 +1142,7 @@
         for (let i = eggs.length - 1; i >= 0; i--) {
           const g = eggs[i]; g.x += g.vx * dt; g.y += g.vy * dt;
           if (invulnTimer <= 0 && Math.hypot(g.x - pm.centerX, g.y - pm.headY) < pm.headRadius) {
-            eggs.splice(i, 1); eggHits++; if (eggHits % 2 === 0) { lives -= 1; if (navigator.vibrate) navigator.vibrate(120); } else showBubble(bigb && bigb.dragon ? 'اتلسعت! 🔥 التانية بقلب' : 'بيضة! التانية هتاخد قلب', true); invulnTimer = 1.25; shakeTimer = 0.35; sfxHit(); updateHud();
+            eggs.splice(i, 1); lives -= shield(12); if (navigator.vibrate) navigator.vibrate(120); invulnTimer = 1.25; shakeTimer = 0.35; sfxHit(); updateHud();
             if (lives <= 0) { triggerGameOver(); return; }
           } else if (g.x < -40 || g.x > width + 40 || g.y > height) eggs.splice(i, 1);
         }
@@ -1102,13 +1180,14 @@
       }
 
       // Draw charming Egyptian-style neighborhood houses closing in as player grows!
-      let dragonDead = false; let rang = null, face = 1; let part = 0; let accepted = -1; const givers = [['عم حسن', 0, '#2563eb'], ['العالمة سارة', 1, '#db2777'], ['الرائد كريم', 3, '#e5e7eb'], ['عم حسن', 0, '#2563eb']];
+      let lockedSeen = -1; let dragonDead = false; let rang = null, face = 1; let part = 0; let accepted = -1; const givers = [['عم حسن', 0, '#2563eb'], ['العالمة سارة', 1, '#db2777'], ['الرائد كريم', 3, '#e5e7eb'], ['عم حسن', 0, '#2563eb']];
       let region = 0, mission = 0, regionKills = 0, bigb = null;
       const places = ['المدينة', 'الصحرا', 'جوه الهرم', 'الفضا', 'الغابة المضلمة', 'كهف الكريستال', 'جبل التلج', 'الأطلال', 'البحر', 'البركان', 'السوق', 'القلعة', 'الواحة', 'المستنقع', 'الميناء', 'المصنع', 'المقابر', 'الجزيرة', 'الوادي', 'المنجم', 'الملاهي', 'المحطة', 'الشلالات', 'المعبد', 'الغيوم', 'قاع البحر', 'القمر', 'المريخ', 'مدينة المستقبل', 'وادي الديناصورات', 'قصر التلج', 'أرض الحمم', 'السما السودا', 'عرش الطيور'];
       const bosses = ['الغراب العملاق', 'حارس الغابة', 'تنين الكريستال', 'نسر التلج', 'مومياء الأطلال', 'تنين البحر', 'وحش البركان', 'غول السوق', 'فارس القلعة', 'مومياء المستنقع', 'صقر المصنع', 'شبح المقابر', 'تنين الوادي', 'خفاش الملاهي', 'حارس الشلالات', 'وحش الغيوم', 'ملك العرش'];
       const beaten = new Set((() => { try { return JSON.parse(localStorage.getItem('beaten')) || []; } catch (e) { return []; } })());
       // 17 boss areas: one in every second area
       const bossArea = i => i % 2 === 1;
+      const nextBoss = () => { for (let i = 1; i < 34; i += 2) if (!beaten.has(i)) return i; return -1; };
       function fightAreaBoss() {
         const n = (region - 1) / 2, hp = 8 + Math.floor(n / 2);
         bigb = { hp, max: hp, t: 2, x: width / 2, area: region, name: bosses[n], mummy: n % 3 === 1, dragon: n % 3 === 2, col: 'hsl(' + (n * 47) % 360 + ', 55%, 32%)', rate: 1.35 - n * 0.03 };
@@ -1184,7 +1263,7 @@
         const ready = quest && quest.from === region && (quest.need ? quest.count >= quest.need : quest.carrying);
         if (!done.has(region)) { ctx.font = '700 28px sans-serif'; ctx.fillStyle = '#fde047'; ctx.fillText(ready ? '✔' : '!', gx, groundY - 118); ctx.font = '700 13px Cairo, sans-serif'; }
         talkBtn.style.display = state === 'playing' && !bigb && !ready && !(quest && quest.from === region) && near(gx) ? 'block' : 'none';
-        if (ready && near(gx)) { done.add(region); try { localStorage.setItem('done', JSON.stringify([...done])); } catch (e) {} window.addCoins(25); quest = null; showBubble('شكراً يا بطل! +25 🪙', true); }
+        if (ready && near(gx)) { done.add(region); try { localStorage.setItem('done', JSON.stringify([...done])); } catch (e) {} window.addCoins(40); quest = null; showBubble('شكراً يا بطل! +40 🪙', true); }
         // someone waiting to be rescued, then riding on your shoulders
         if (quest && !quest.need) {
           if (!quest.carrying && region === quest.target) {
@@ -1319,11 +1398,15 @@
 
       // Draw the hilarious stretching cartoon character
       window.drawHero = function (c, x, g, headY, r, skin, walk) {
-        const [top, pants, shoes] = skin || ['#22c55e', '#1e3a8a', '#dc2626'];
-        const H = Math.min(100, (g - headY) * 0.9), hip = g - H * 0.45, sh = Math.max(headY + r * 1.15, g - H);
+        const [top, pants, shoes, print, ink] = skin || ['#22c55e', '#1e3a8a', '#dc2626'];
+        const H = Math.min(70, (g - headY) * 0.9), hip = g - H * 0.45, sh = Math.max(headY + r * 1.15, g - H);
         const line = (col, w, pts) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(...pts[0]); pts.slice(1).forEach(q => c.lineTo(...q)); c.stroke(); };
         const oval = (col, ox, oy, rx, ry) => { c.fillStyle = col; c.beginPath(); c.ellipse(ox, oy, rx, ry, 0, 0, 7); c.fill(); };
         c.save(); c.lineCap = c.lineJoin = 'round';
+        if (skin && skin[5] === 'legend') {
+          const a = c.createRadialGradient(x, sh + 20, 8, x, sh + 20, 75 + Math.sin(performance.now() / 150) * 8);
+          a.addColorStop(0, 'rgba(250, 204, 21, 0.7)'); a.addColorStop(1, 'rgba(250, 204, 21, 0)'); c.fillStyle = a; c.fillRect(x - 90, sh - 70, 180, 180);
+        }
         oval('#0005', x, g, 30, 5);
         for (const d of [-1, 1]) {
           const fx = x + d * 11 + d * walk;
@@ -1342,6 +1425,23 @@
         c.fillStyle = top; body(); c.fill();
         const shade = c.createLinearGradient(x - 20, 0, x + 20, 0); shade.addColorStop(0, '#0006'); shade.addColorStop(0.45, '#fff2'); shade.addColorStop(1, '#0007');
         c.fillStyle = shade; body(); c.fill();
+        if (print !== undefined) {
+          c.save(); c.translate(x, (sh + hip) / 2 - 1); const u = Math.min(11, Math.max(6, (hip - sh) * 0.32)) / 10;
+          c.scale(u, u); c.fillStyle = c.strokeStyle = ink; c.lineWidth = 3;
+          const poly = pts => { c.beginPath(); pts.forEach((q, i) => i ? c.lineTo(...q) : c.moveTo(...q)); c.closePath(); c.fill(); };
+          const dot = (dx, dy, rr) => { c.beginPath(); c.arc(dx, dy, rr, 0, 7); c.fill(); };
+          if (print === 0) poly(Array.from({ length: 10 }, (_, i) => [Math.sin(i * Math.PI / 5) * (i % 2 ? 4.5 : 11), -Math.cos(i * Math.PI / 5) * (i % 2 ? 4.5 : 11)]));
+          else if (print === 1) poly([[3, -12], [-7, 2], [-1, 2], [-4, 12], [7, -3], [1, -3]]);
+          else if (print === 2) { c.beginPath(); c.moveTo(0, 10); c.bezierCurveTo(-18, -2, -8, -15, 0, -5); c.bezierCurveTo(8, -15, 18, -2, 0, 10); c.fill(); }
+          else if (print === 3) poly([[-11, 7], [-11, -8], [-5, -1], [0, -11], [5, -1], [11, -8], [11, 7]]);
+          else if (print === 4) { c.beginPath(); c.moveTo(0, -12); c.bezierCurveTo(12, -2, 10, 11, 0, 11); c.bezierCurveTo(-10, 11, -10, 1, -4, -3); c.quadraticCurveTo(-1, 1, 0, -12); c.fill(); }
+          else if (print === 5) for (const yy of [-8, 0, 8]) c.fillRect(-13, yy - 2, 26, 4);
+          else if (print === 6) { dot(0, 0, 11); c.fillStyle = top; dot(5, -3, 9); }
+          else if (print === 7) { for (const rr of [11, 6]) { c.beginPath(); c.arc(0, 0, rr, 0, 7); c.stroke(); } dot(0, 0, 2); }
+          else if (print === 8) { poly([[-12, 9], [-3, -9], [2, 1], [5, -4], [12, 9]]); dot(8, -9, 3); }
+          else { dot(0, -2, 8); c.fillRect(-5, 3, 10, 7); c.fillStyle = top; dot(-3, -2, 2.5); dot(3, -2, 2.5); }
+          c.restore();
+        }
         line('#111827', 5, [[x - 13, hip], [x + 13, hip]]); oval('#fbbf24', x, hip, 4, 3);
         for (const d of [-1, 1]) oval(skinTone, x + d * r * 0.86, headY + 2, r * 0.16, r * 0.24);
         const face = c.createRadialGradient(x - r * 0.3, headY - r * 0.3, 2, x, headY, r * 1.2); face.addColorStop(0, '#f1c7a0'); face.addColorStop(1, '#c48a5f');
@@ -1591,15 +1691,28 @@
         // Closing-in neighborhood houses!
         drawRegion(pm.groundY);
         // Night mood: darken the world, then light a lantern glow around the hero
-        ctx.fillStyle = 'rgba(6, 8, 28, 0.72)'; ctx.fillRect(-20, -20, width + 40, height + 40);
-        ctx.save(); ctx.shadowColor = '#bfdbfe'; ctx.shadowBlur = 40; ctx.fillStyle = '#e0f2fe';
-        ctx.beginPath(); ctx.arc(width * 0.78, 80, 28, 0, 7); ctx.fill(); ctx.restore();
+        // Cobbled pavement with depth
+        for (let row = 0; row < 3; row++) {
+          ctx.fillStyle = 'rgba(255,255,255,' + (0.1 - row * 0.025) + ')';
+          for (let x = -60 - ((playerX * (row + 1) * 0.25) % 60); x < width + 60; x += 60) ctx.fillRect(x + row * 20, pm.groundY + 8 + row * 16, 44, 5);
+        }
+        // Grass tufts swaying in the wind
+        ctx.strokeStyle = '#3f8f4f'; ctx.lineWidth = 2; ctx.beginPath();
+        for (let x = 10; x < width; x += 37) { const sway = Math.sin(performance.now() / 500 + x) * 3; for (const d of [-4, 0, 4]) { ctx.moveTo(x, pm.groundY + 2); ctx.quadraticCurveTo(x + d, pm.groundY - 5, x + d * 1.6 + sway, pm.groundY - 10); } }
+        ctx.stroke();
+        // 90-second day and night cycle: night is 0 at noon and 1 at midnight
+        const clock = (performance.now() / 90000) % 1, night = (1 - Math.cos(clock * Math.PI * 2)) / 2;
+        const dusk = Math.max(0, 1 - Math.abs(night - 0.5) * 3);
+        ctx.fillStyle = 'rgba(234, 88, 12, ' + dusk * 0.28 + ')'; ctx.fillRect(-20, -20, width + 40, height + 40);
+        ctx.fillStyle = 'rgba(6, 8, 28, ' + night * 0.74 + ')'; ctx.fillRect(-20, -20, width + 40, height + 40);
+        ctx.save(); ctx.shadowColor = night > 0.5 ? '#bfdbfe' : '#fde047'; ctx.shadowBlur = 40; ctx.fillStyle = night > 0.5 ? '#e0f2fe' : '#fde047';
+        ctx.beginPath(); ctx.arc(width * (0.12 + 0.76 * ((clock * 2 + 0.5) % 1)), 80, 28, 0, 7); ctx.fill(); ctx.restore();
         const glow = ctx.createRadialGradient(pm.centerX, pm.headY, 10, pm.centerX, pm.headY, 190);
         glow.addColorStop(0, 'rgba(125, 211, 252, 0.38)'); glow.addColorStop(1, 'rgba(125, 211, 252, 0)');
-        ctx.fillStyle = glow; ctx.fillRect(0, 0, width, height);
+        ctx.save(); ctx.globalAlpha = night; ctx.fillStyle = glow; ctx.fillRect(0, 0, width, height); ctx.restore();
         for (let i = 0; i < 22; i++) {
           const t = performance.now() / 1000 + i * 9;
-          ctx.fillStyle = 'rgba(190, 242, 100, ' + (0.3 + 0.3 * Math.sin(t * 3)) + ')';
+          ctx.fillStyle = 'rgba(190, 242, 100, ' + night * (0.3 + 0.3 * Math.sin(t * 3)) + ')';
           ctx.beginPath(); ctx.arc((i * 137 + Math.sin(t / 2) * 30) % width, pm.groundY - 30 - (i * 61) % 220 + Math.cos(t) * 12, 2, 0, 7); ctx.fill();
         }
 
@@ -1648,12 +1761,32 @@
           else ctx.fillText('🥚', g.x, g.y);
         }
         drawExtras(pm.groundY);
+        // Drifting leaves and a soft cinematic vignette
+        for (let i = 0; i < 12; i++) {
+          const t = performance.now() / 1000 + i * 7, x = (i * 151 + t * 35) % (width + 40) - 20, y = (i * 89 + t * 22) % pm.groundY;
+          ctx.save(); ctx.translate(x, y); ctx.rotate(t * 2 + i); ctx.fillStyle = i % 2 ? '#f59e0b99' : '#84cc1699'; ctx.beginPath(); ctx.ellipse(0, 0, 5, 2.5, 0, 0, 7); ctx.fill(); ctx.restore();
+        }
+        const vg = ctx.createRadialGradient(width / 2, height / 2, height * 0.45, width / 2, height / 2, width * 0.7);
+        vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.45)'); ctx.fillStyle = vg; ctx.fillRect(-20, -20, width + 40, height + 40);
+        const wet = (performance.now() / 1000 + 55) % 70;
+        if (wet < 25 && region !== 2 && region !== 3) {
+          const power = Math.min(1, wet / 4, (25 - wet) / 4), now = performance.now();
+          ctx.fillStyle = 'rgba(30, 41, 59, ' + 0.25 * power + ')'; ctx.fillRect(-20, -20, width + 40, height + 40);
+          ctx.strokeStyle = 'rgba(186, 230, 253, ' + 0.6 * power + ')'; ctx.lineWidth = 1.5; ctx.beginPath();
+          for (let i = 0; i < 130; i++) {
+            const x = (i * 113 - now * 0.15) % width, rx = x < 0 ? x + width : x, y = (i * 71 + now * 0.7) % pm.groundY;
+            ctx.moveTo(rx, y); ctx.lineTo(rx - 4, y + 15);
+          }
+          for (let i = 0; i < 14; i++) { const x = (i * 197) % width, grow = (now / 60 + i * 5) % 12; ctx.moveTo(x - grow, pm.groundY + 4); ctx.quadraticCurveTo(x, pm.groundY - 2, x + grow, pm.groundY + 4); }
+          ctx.stroke();
+          if (Math.floor(now / 100) % 90 === 0) { ctx.fillStyle = 'rgba(255, 255, 255, 0.5)'; ctx.fillRect(-20, -20, width + 40, height + 40); }
+        }
         if (rang) {
           ctx.save(); ctx.translate(rang.x, rang.y); ctx.rotate(rang.t * 25); ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 8; ctx.lineCap = ctx.lineJoin = 'round';
           ctx.shadowColor = '#fbbf24'; ctx.shadowBlur = 15; ctx.beginPath(); ctx.moveTo(-16, -10); ctx.lineTo(12, -2); ctx.lineTo(-6, 16); ctx.stroke(); ctx.restore();
         }
         if (zap) {
-          ctx.strokeStyle = '#fde047'; ctx.lineWidth = 8; ctx.beginPath();
+          ctx.strokeStyle = ['#fde047', '#fb923c', '#f87171', '#c084fc', '#67e8f9'][zapLvl() - 1]; ctx.lineWidth = 6 + zapLvl() * 2; ctx.beginPath();
           ctx.moveTo(pm.centerX, pm.headY + pm.headRadius); ctx.lineTo(zap.x, zap.y); ctx.stroke();
         }
 
@@ -1788,21 +1921,27 @@ let own=get('own',[0]),cur=get('cur',0),wallet=get('wallet',0),conn=null,peer=nu
 window.SKIN=skins[cur][2];
 function show(title,btns){fx.innerHTML='<h2>'+title+'</h2>';fx.style.display='flex';btns.forEach(([t,f])=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;fx.appendChild(b)})}
 const close=()=>fx.style.display='none';
-function menu(){show('القائمة · 🪙 '+wallet,[['▶️ العب',close],['📖 القصة',tell],['👕 محل اللبس',shop],['🎚️ الصعوبة: '+['سهل','متوسط','صعب'][get('diff',1)],()=>{set('diff',(get('diff',1)+1)%3);menu()}],['🐦 زعيم الطيور',()=>fight('human')],['🌐 العب مع صاحبك',online],['🏠 الواجهة',home],['✖️ رجوع',close]])}
+function menu(){show('القائمة · 🪙 '+wallet,[['▶️ العب',close],['📖 القصة',tell],['👕 محل اللبس',shop],['🎚️ الصعوبة: '+['سهل','متوسط','صعب'][get('diff',1)],()=>{set('diff',(get('diff',1)+1)%3);menu()}],['🐦 زعيم الطيور',()=>fight('human')],['🌐 العب مع صاحبك',online],['⚡ طوّر تفاحة آدم',()=>upgradeZap()],['🏆 التحديات والأرقام',()=>openBoard()],['🎮 غيّر مكان الزراير',()=>editLayout()],['🏠 الواجهة',home],['✖️ رجوع',close]])}
 function look(c){const v=document.createElement('canvas');v.width=80;v.height=140;v.style.cssText='width:80px!important;height:140px!important;display:block;margin:auto';drawHero(v.getContext('2d'),40,132,30,20,c,0);return v}
+// 120 printed shirts: 12 colours x 10 designs
+const shirtColors=[['أسود','#111827','#facc15'],['أبيض','#f8fafc','#dc2626'],['أحمر','#b91c1c','#fef9c3'],['أزرق','#1d4ed8','#f8fafc'],['أخضر','#15803d','#fde047'],['بنفسجي','#6d28d9','#a5f3fc'],['برتقالي','#ea580c','#1e1b4b'],['بمبي','#db2777','#fff1f2'],['سماوي','#0891b2','#083344'],['رمادي','#475569','#4ade80'],['كحلي','#172554','#fb923c'],['أصفر','#eab308','#7f1d1d']];
+['النجمة','البرق','القلب','التاج','النار','الخطوط','الهلال','الهدف','الجبل','الجمجمة'].forEach((d,i)=>shirtColors.forEach(([n,a,ink],j)=>skins.push([d+' '+n,10+i*5,[a,['#1e3a8a','#111827','#57534e'][j%3],['#dc2626','#f8fafc','#111827'][(i+j)%3],i,ink]])));
+skins.push(['👑 تيشيرت الأسطورة',1000,['#0a0a0a','#1c1917','#facc15',3,'#facc15','legend']]);
+window.SKIN=(skins[cur]||skins[0])[2];
+window.getCoins=()=>wallet;
 function shop(){fx.innerHTML='<h3>محل اللبس · 🪙 '+wallet+'</h3>';fx.style.display='flex';
-const row=document.createElement('div');row.style.cssText='display:flex;gap:10px;overflow-x:auto;max-width:96vw;padding:6px';
+const row=document.createElement('div');row.style.cssText='display:flex;flex-wrap:wrap;justify-content:center;gap:10px;overflow-y:auto;max-height:68vh;width:96vw;padding:6px';
 skins.forEach(([n,p,c],i)=>{const card=document.createElement('div');card.style.cssText='flex:0 0 120px;background:#1e293b;border-radius:14px;padding:8px';
 const b=document.createElement('button');b.textContent=i==cur?'✅ لابسه':own.includes(i)?'البس':'🪙 '+p;
-b.onclick=()=>{if(!own.includes(i)){if(wallet<p){b.textContent='ناقصك '+(p-wallet);return}wallet-=p;own.push(i)}cur=i;window.SKIN=c;set('own',own);set('cur',cur);set('wallet',wallet);shop()};
+b.onclick=()=>{if(!own.includes(i)){if(wallet<p){b.textContent='ناقصك '+(p-wallet);return}wallet-=p;own.push(i)}cur=i;window.SKIN=c;set('own',own);set('cur',cur);set('wallet',wallet);const y=row.scrollTop;shop();fx.querySelector('div').scrollTop=y};
 const t=document.createElement('div');t.textContent=n;card.append(look(c),t,b);row.appendChild(card)});
 const back=document.createElement('button');back.textContent='رجوع';back.onclick=menu;fx.append(row,back)}
 const hm=document.createElement('div');hm.id='home';document.body.appendChild(hm);
-window.addCoins=n=>{wallet+=n;set('wallet',wallet)};
+window.addCoins=n=>{wallet+=n>0&&window.SKIN[5]==='legend'?n*2:n;set('wallet',wallet)};
 function home(){close();hm.innerHTML='<div class="side"><h1>واحد بيطول</h1></div><div class="hero"></div>';hm.style.display='flex';
 const side=hm.firstChild,hero=hm.lastChild,v=look(skins[cur][2]);v.style.cssText='width:150px!important;height:262px!important';
 const coin=document.createElement('div');coin.textContent=skins[cur][0]+' · 🪙 '+wallet;hero.append(v,coin);
-[['▶  العب',()=>{const b=$('btn-start').offsetParent?$('btn-start'):$('btn-restart');if(b&&b.offsetParent)b.click()}],['📖  القصة',tell],['🌐  العب مع صاحبك',online],['🧊  نسخة 3D',()=>{location.href='3d.html'}],['🥊  خناقة 1 ضد 1',()=>{location.href='fight.html'}],['👕  اللبس',shop],['🎚  الصعوبة: '+['سهل','متوسط','صعب'][get('diff',1)],()=>{set('diff',(get('diff',1)+1)%3);home()}]].forEach(([t,f])=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{if(f!==undefined){if(!t.includes('الصعوبة'))hm.style.display='none';f()}};side.appendChild(b)})}
+[['▶  العب',()=>{const b=$('btn-start').offsetParent?$('btn-start'):$('btn-restart');if(b&&b.offsetParent)b.click()}],['📖  القصة',tell],['🌐  العب مع صاحبك',online],['🧊  نسخة 3D',()=>{location.href='3d.html'}],['🤝  قصة مع صاحبك',()=>{location.href='fight.html#coop'}],['🥊  خناقة 1 ضد 1',()=>{location.href='fight.html'}],['👕  اللبس',shop],['🏆  التحديات والأرقام',()=>{hm.style.display='flex';openBoard()}],['🎚  الصعوبة: '+['سهل','متوسط','صعب'][get('diff',1)],()=>{set('diff',(get('diff',1)+1)%3);home()}]].forEach(([t,f])=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{if(f!==undefined){if(!t.includes('الصعوبة'))hm.style.display='none';f()}};side.appendChild(b)})}
 home();
 $('mb').onclick=()=>{const p=$('btn-pause');if(p&&p.offsetParent&&$('gameover-overlay').classList.contains('hidden'))p.click();menu()};
 let was=false;new MutationObserver(()=>{const o=$('gameover-overlay'),on=!o.classList.contains('hidden');if(on&&!was){const m=o.innerText.match(/(\d+)\s*🪙/);if(m){wallet+=+m[1];set('wallet',wallet)}}was=on}).observe($('gameover-overlay'),{attributes:true});
@@ -1875,5 +2014,39 @@ if(R)R.id=requestAnimationFrame(tick)}
 </style><style>#mapBtn{position:fixed;z-index:50;left:68px;top:66px;display:none;font-size:20px;padding:4px 12px;border-radius:12px;background:#111827cc;border:1px solid #7dd3fc}
 #mapBox{position:fixed;inset:0;z-index:95;display:none;flex-direction:column;align-items:center;justify-content:flex-start;padding:10px;gap:8px;background:#020617f2;color:#e0f2fe;font-family:Cairo,sans-serif;direction:rtl;overflow:auto}
 #mapBox p{max-width:340px;text-align:center;line-height:1.8;margin:0}#mapBox h3{margin:0;font-size:15px;text-align:center}#mapBox div{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;width:min(620px,94vw)}
-#mapBox button{font:700 13px Cairo,sans-serif;padding:10px 4px;border-radius:10px;border:1px solid #38bdf8;background:#1e293b;color:#fff}#mapBox button:disabled{opacity:.4}#mapBox button.here{background:#b45309}</style></body>
+#mapBox button{font:700 13px Cairo,sans-serif;padding:10px 4px;border-radius:10px;border:1px solid #38bdf8;background:#1e293b;color:#fff}#mapBox button:disabled{opacity:.4}#mapBox button.here{background:#b45309}</style><div id="editBar"><span>اسحب أي زرار لمكانه</span><button id="editDone">✔ تمام</button><button id="editReset">↺ الأصلي</button></div>
+<style>
+/* one tidy row of round buttons at the top */
+#btn-pause,#btn-mute,#mb,#mapBtn{width:42px!important;height:42px!important;padding:0!important;border-radius:50%!important;font-size:19px!important;display:flex;align-items:center;justify-content:center;background:#0f172acc!important;border:1px solid #7dd3fc88!important;color:#fff!important}
+#mapBtn{display:none}
+#mb{left:12px!important;top:62px!important}#mapBtn{left:62px!important;top:62px!important}
+@media (orientation:landscape){#mb{left:112px!important;top:12px!important}#mapBtn{left:162px!important;top:12px!important}}
+#editBar{position:fixed;z-index:202;top:10px;left:50%;transform:translateX(-50%);display:none;gap:8px;align-items:center;white-space:nowrap;background:#020617;color:#fff;padding:8px 12px;border-radius:14px;font:700 14px Cairo,sans-serif;direction:rtl}
+#editBar button{font:700 14px Cairo,sans-serif;padding:6px 12px;border-radius:10px;border:0;background:#facc15}
+body.editing .overlay{display:none!important}
+body.editing #editBar{display:flex;top:45%}
+body.editing #mapBtn{display:flex!important}
+body.editing #mv{display:flex!important}
+body.editing :is(#zap,#rang,#boom){display:block!important;opacity:1!important}
+body.editing :is(#mv,#zap,#rang,#boom,.ctrl-btn,#btn-pause,#btn-mute,#mb,#mapBtn){z-index:201!important;outline:2px dashed #fde047;touch-action:none}
+body.editing #controls-bar{display:flex!important;z-index:201!important;visibility:visible!important;opacity:1!important}
+</style>
+<script>(()=>{
+const items=()=>[...document.querySelectorAll('#mv,#zap,#rang,#boom,.ctrl-btn,#btn-pause,#btn-mute,#mb,#mapBtn')];
+const key=el=>el.id||('ctrl'+[...document.querySelectorAll('.ctrl-btn')].indexOf(el));
+let pos={};try{pos=JSON.parse(localStorage.getItem('layout'))||{}}catch(e){}
+const save=()=>{try{localStorage.setItem('layout',JSON.stringify(pos))}catch(e){}};
+const apply=()=>items().forEach(el=>{const p=pos[key(el)];el.style.translate=p?p[0]*innerWidth+'px '+p[1]*innerHeight+'px':''});
+apply();addEventListener('resize',apply);
+window.editLayout=()=>{document.getElementById('fx').style.display='none';document.body.classList.add('editing')};
+document.getElementById('editDone').onclick=()=>{document.body.classList.remove('editing');save()};
+document.getElementById('editReset').onclick=()=>{pos={};save();apply()};
+let drag=null;
+const hit=e=>document.body.classList.contains('editing')&&e.target.closest&&e.target.closest('#mv,#zap,#rang,#boom,.ctrl-btn,#btn-pause,#btn-mute,#mb,#mapBtn');
+addEventListener('pointerdown',e=>{const el=hit(e);if(!el)return;e.preventDefault();e.stopPropagation();const p=pos[key(el)]||[0,0];drag={el,x:e.clientX-p[0]*innerWidth,y:e.clientY-p[1]*innerHeight}},true);
+addEventListener('pointermove',e=>{if(!drag)return;pos[key(drag.el)]=[(e.clientX-drag.x)/innerWidth,(e.clientY-drag.y)/innerHeight];apply()},true);
+for(const t of['pointerup','pointercancel'])addEventListener(t,()=>drag=null,true);
+addEventListener('click',e=>{if(hit(e)){e.preventDefault();e.stopPropagation()}},true);
+})();</script>
+</body>
 </html>
