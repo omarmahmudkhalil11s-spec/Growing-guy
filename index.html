@@ -592,6 +592,36 @@
       boomBtn.textContent = '💥 انفجار';
       boomBtn.style.cssText = 'position:fixed;z-index:50;right:12px;bottom:215px;font:700 18px Cairo,sans-serif;padding:12px;border:0;border-radius:50px;background:#ef4444;color:#fff;opacity:.4;display:none';
       boomBtn.disabled = true; document.body.appendChild(boomBtn);
+      const fightBtn = document.createElement('button'); fightBtn.textContent = '⚔️ واجه الزعيم';
+      fightBtn.style.cssText = 'position:fixed;z-index:50;left:50%;top:165px;transform:translateX(-50%);display:none;font:700 18px Cairo,sans-serif;padding:8px 20px;border-radius:30px;border:2px solid #fde047;background:#b91c1c;color:#fff';
+      document.body.appendChild(fightBtn);
+      const talkBtn = document.createElement('button'); talkBtn.textContent = '💬 اسمع حكايته';
+      talkBtn.style.cssText = 'position:fixed;z-index:50;left:50%;top:205px;transform:translateX(-50%);display:none;font:700 16px Cairo,sans-serif;padding:8px 18px;border-radius:30px;border:1px solid #fde047;background:#1e293b;color:#fff';
+      document.body.appendChild(talkBtn);
+      talkBtn.addEventListener('click', () => { if (state === 'playing') { talkBtn.style.display = 'none'; talk(); } });
+      setInterval(() => { if (state !== 'playing') talkBtn.style.display = 'none'; }, 200);
+      fightBtn.addEventListener('click', () => { if (state === 'playing' && !bigb) { fightAreaBoss(); fightBtn.style.display = 'none'; } });
+      setInterval(() => { if (state !== 'playing') fightBtn.style.display = 'none'; }, 200);
+      const seen = new Set([0]);
+      const mapBtn = document.createElement('button'); mapBtn.id = 'mapBtn'; mapBtn.textContent = '🗺️';
+      const mapBox = document.createElement('div'); mapBox.id = 'mapBox';
+      document.body.append(mapBtn, mapBox);
+      setInterval(() => { seen.add(region); mapBtn.style.display = state === 'playing' ? 'block' : 'none'; }, 200);
+      mapBtn.addEventListener('click', () => {
+        if (state !== 'playing') return;
+        togglePause(); mapBox.innerHTML = '<h3>الخريطة · دوس على مكان زرته علشان تروحله</h3>'; mapBox.style.display = 'flex';
+        const grid = document.createElement('div'); mapBox.appendChild(grid);
+        const close = () => { mapBox.style.display = 'none'; togglePause(); };
+        places.forEach((n, i) => {
+          const b = document.createElement('button'), target = quest && i === (quest.need ? (quest.count >= quest.need ? quest.from : -1) : quest.carrying ? quest.from : quest.target);
+          b.textContent = (i === region ? '📍 ' : '') + (seen.has(i) ? n : '؟؟؟') + (target ? ' ❗' : '') + (bossArea(i) ? (beaten.has(i) ? ' ✅' : ' ⚔️') : '');
+          if (i === region) b.className = 'here';
+          b.disabled = !seen.has(i) || !!bigb;
+          b.onclick = () => { region = i; playerX = 0; obstacles.length = 0; eggs.length = 0; close(); };
+          grid.appendChild(b);
+        });
+        const back = document.createElement('button'); back.textContent = 'رجوع'; back.onclick = close; mapBox.appendChild(back);
+      });
       const rangBtn = document.createElement('button'); rangBtn.id = 'rang';
       rangBtn.innerHTML = '<svg width="34" height="34" viewBox="0 0 34 34"><path d="M5 7 L29 13 L13 29" fill="none" stroke="#fbbf24" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
       document.body.appendChild(rangBtn);
@@ -609,7 +639,10 @@
         const pm = getPlayerMetrics();
         if (bigb) {
           zapCd = 0.5; zap = { x: bigb.x, y: 110, t: 0.15 }; spawnBurst(bigb.x, 110, '#fde047', 10);
-          if (--bigb.hp <= 0 && bigb.dragon) { bigb = null; eggs.length = 0; dragonDead = true; showBubble('قتلت تنين الليل! 🐉🏆', true); return; }
+          if (--bigb.hp <= 0 && bigb.area !== undefined) {
+            beaten.add(bigb.area); try { localStorage.setItem('beaten', JSON.stringify([...beaten])); } catch (e) {}
+            bigb = null; eggs.length = 0; if (lives < 3) lives++; updateHud();
+            showBubble(beaten.size >= 17 ? 'هزمت الـ17 زعيم! إنت الأسطورة 🏆' : 'كسبت! (' + beaten.size + '/17)', true); return; }
           if (bigb.hp <= 0) { bigb = null; eggs.length = 0; mission++; regionKills = 0; showBubble('الزعيم وقع! 🎉', true); if (mission === 4) showBubble('خلصت كل المهام، إنت البطل! 🏆', true); }
           return;
         }
@@ -619,6 +652,7 @@
         zapCd = 0.7; zap = { x: o.x, y: o.y, t: 0.15 };
         spawnBurst(o.x, o.y, '#fde047', 14);
         kills++;
+        if (kills % 8 === 0 && lives < 3) { lives++; updateHud(); showBubble('رجعلك قلب ❤️', true); }
         if (kills % 5 === 0) { boomBtn.disabled = false; boomBtn.style.opacity = 1; showBubble('قوة الانفجار جاهزة 💥', true); }
         zapBtn.textContent = '⚡';
         progress();
@@ -1013,15 +1047,10 @@
           if (part > 0) { part = 0; region = (region + 1) % places.length; }
           else if (part < 0) { part = 0; region = (region + places.length - 1) % places.length; } playerX = -moveDir * (edge - 20); obstacles.length = 0; eggs.length = 0;
         }
-        const due = accepted === mission && ((mission === 1 && region === 2) || (mission === 3 && region === 0));
-        const gv = givers[mission];
-        if (gv && accepted !== mission && region === gv[1] && Math.abs(playerX + width * 0.28) < 50) { accepted = mission; showBubble(gv[0] + ': مهمتك بدأت! 📜', true); }
-        if (due && !bigb) bigb = { hp: 10, t: 2, x: width / 2, mummy: mission === 1 };
-        if (region === 5 && !dragonDead && !bigb) { bigb = { hp: 15, t: 2, x: width / 2, dragon: true }; showBubble('🐉 تنين الليل صحي!', true); }
         if (bigb) {
           obstacles.length = 0;
           bigb.x = width / 2 + Math.sin(performance.now() / 900) * width * 0.35;
-          if ((bigb.t -= dt) <= 0) { bigb.t = bigb.dragon ? 1 : 1.3; eggs.push({ x: bigb.x, y: 140, vx: (pm.centerX - bigb.x) / 1.2, vy: (pm.headY - 140) / 1.2 }); }
+          if ((bigb.t -= dt) <= 0) { bigb.t = bigb.rate || 1.3; eggs.push({ x: bigb.x, y: 140, vx: (pm.centerX - bigb.x) / 1.2, vy: (pm.headY - 140) / 1.2 }); }
         }
 
         // Birds throw eggs at the head: duck to dodge
@@ -1035,7 +1064,7 @@
         for (let i = eggs.length - 1; i >= 0; i--) {
           const g = eggs[i]; g.x += g.vx * dt; g.y += g.vy * dt;
           if (invulnTimer <= 0 && Math.hypot(g.x - pm.centerX, g.y - pm.headY) < pm.headRadius) {
-            eggs.splice(i, 1); eggHits++; if (eggHits % 2 === 0) lives -= 1; else showBubble(bigb && bigb.dragon ? 'اتلسعت! 🔥 التانية بقلب' : 'بيضة! التانية هتاخد قلب', true); invulnTimer = 1.25; shakeTimer = 0.35; sfxHit(); updateHud();
+            eggs.splice(i, 1); eggHits++; if (eggHits % 2 === 0) { lives -= 1; if (navigator.vibrate) navigator.vibrate(120); } else showBubble(bigb && bigb.dragon ? 'اتلسعت! 🔥 التانية بقلب' : 'بيضة! التانية هتاخد قلب', true); invulnTimer = 1.25; shakeTimer = 0.35; sfxHit(); updateHud();
             if (lives <= 0) { triggerGameOver(); return; }
           } else if (g.x < -40 || g.x > width + 40 || g.y > height) eggs.splice(i, 1);
         }
@@ -1075,22 +1104,63 @@
       // Draw charming Egyptian-style neighborhood houses closing in as player grows!
       let dragonDead = false; let rang = null, face = 1; let part = 0; let accepted = -1; const givers = [['عم حسن', 0, '#2563eb'], ['العالمة سارة', 1, '#db2777'], ['الرائد كريم', 3, '#e5e7eb'], ['عم حسن', 0, '#2563eb']];
       let region = 0, mission = 0, regionKills = 0, bigb = null;
-      const places = ['المدينة', 'الصحرا', 'جوه الهرم', 'الفضا', 'الغابة المضلمة', 'كهف الكريستال', 'جبل التلج', 'الأطلال'];
+      const places = ['المدينة', 'الصحرا', 'جوه الهرم', 'الفضا', 'الغابة المضلمة', 'كهف الكريستال', 'جبل التلج', 'الأطلال', 'البحر', 'البركان', 'السوق', 'القلعة', 'الواحة', 'المستنقع', 'الميناء', 'المصنع', 'المقابر', 'الجزيرة', 'الوادي', 'المنجم', 'الملاهي', 'المحطة', 'الشلالات', 'المعبد', 'الغيوم', 'قاع البحر', 'القمر', 'المريخ', 'مدينة المستقبل', 'وادي الديناصورات', 'قصر التلج', 'أرض الحمم', 'السما السودا', 'عرش الطيور'];
+      const bosses = ['الغراب العملاق', 'حارس الغابة', 'تنين الكريستال', 'نسر التلج', 'مومياء الأطلال', 'تنين البحر', 'وحش البركان', 'غول السوق', 'فارس القلعة', 'مومياء المستنقع', 'صقر المصنع', 'شبح المقابر', 'تنين الوادي', 'خفاش الملاهي', 'حارس الشلالات', 'وحش الغيوم', 'ملك العرش'];
+      const beaten = new Set((() => { try { return JSON.parse(localStorage.getItem('beaten')) || []; } catch (e) { return []; } })());
+      // 17 boss areas: one in every second area
+      const bossArea = i => i % 2 === 1;
+      function fightAreaBoss() {
+        const n = (region - 1) / 2, hp = 8 + Math.floor(n / 2);
+        bigb = { hp, max: hp, t: 2, x: width / 2, area: region, name: bosses[n], mummy: n % 3 === 1, dragon: n % 3 === 2, col: 'hsl(' + (n * 47) % 360 + ', 55%, 32%)', rate: 1.35 - n * 0.03 };
+        showBubble('⚔️ ' + bosses[n] + ' ظهر!', true);
+      }
       const quests = [['عم حسن: الطيور مضايقانا! اقتل 5', 0, 5], ['العالم سارة: ادخل الهرم واقتل المومياء الطايرة', 2, 0], ['رائد الفضا: اقتل 8 طيور في الفضا', 3, 8], ['عم حسن: ملك الطيور رجع المدينة! اهزمه', 0, 0]];
+      // One person per area, each with a story and a task
+      const folks = ['عم حسن', 'أم سيد', 'سارة', 'كريم', 'منى', 'عبده', 'ليلى', 'شوقي', 'نور', 'فتحي', 'هدى', 'بندق', 'رحمة', 'زكي', 'دنيا', 'مرعي', 'سلمى', 'حمدي', 'ياسمين', 'عوض', 'ملك', 'سعيد', 'فرح', 'رمضان', 'جنى', 'صابر', 'مريم', 'بيومي', 'حنين', 'شعبان', 'لارا', 'متولي', 'تقى', 'الحكيم'];
+      const kin = ['أخويا', 'أختي', 'جدي', 'صاحبي', 'ابن عمي', 'جارنا'];
+      const why = ['تاه وهو بيدور على مفتاح البيت', 'الحمام خطف عربيته وسابه هناك', 'راح يتصور ورجله اتلوت', 'نام في المواصلات ونزل غلط', 'طلع يجيب عيش ومرجعش', 'خاف من الزعيم ومستخبي'];
+      const woe = ['الحمام وسّخ غسيلي كله', 'الحمام أكل الفطار بتاعي', 'الحمام مصحيني من الفجر', 'الحمام خطف طاقيتي', 'الحمام عامل عش في الشباك'];
+      const done = new Set((() => { try { return JSON.parse(localStorage.getItem('done')) || []; } catch (e) { return []; } })());
+      let quest = null;
+      const taskFor = i => i % 2 === 0
+        ? { from: i, target: (i + 1 + i % 3) % 34, who: kin[i % kin.length], carrying: false, story: kin[i % kin.length] + ' ' + why[i % why.length] }
+        : { from: i, need: 4 + i % 4, count: 0, story: woe[i % woe.length] };
       function progress() {
-        const q = quests[mission]; if (accepted !== mission || !q || !q[2] || (mission === 2 && region !== 3)) return;
-        if (++regionKills >= q[2]) { mission++; regionKills = 0; showBubble('المهمة خلصت! 🎉', true); }
+        if (!quest || !quest.need || quest.count >= quest.need) return;
+        if (++quest.count >= quest.need) showBubble('خلصت! ارجع لـ' + folks[quest.from] + ' في ' + places[quest.from], true);
+      }
+      const near = x => Math.abs(width / 2 + playerX - x) < 45;
+      function talk() {
+        const i = region, q = taskFor(i);
+        togglePause(); mapBox.innerHTML = ''; mapBox.style.display = 'flex';
+        const add = (tag, text) => { const e = document.createElement(tag); e.textContent = text; mapBox.appendChild(e); return e; };
+        const close = () => { mapBox.style.display = 'none'; togglePause(); };
+        add('h3', folks[i] + ' · ' + places[i]);
+        if (done.has(i)) add('p', 'شكراً يا بطل، عمري ما هنسى اللي عملته.');
+        else {
+          add('p', q.need ? q.story + '! اقتلّي ' + q.need + ' حمامات وارجعلي.' : q.story + '. هو في ' + places[q.target] + '، شيله على رقبتك وهاتهولي.');
+          add('button', quest ? 'سيب مهمتك الحالية وخد دي' : 'هساعدك').onclick = () => { quest = q; close(); };
+        }
+        add('button', 'رجوع').onclick = close;
       }
       function drawRegion(groundY) {
         if (region === 0) drawHouses(groundY);
         else if (region === 1) drawDesert(groundY);
         else if (region >= 4) {
-          const [bg, fg] = [['#052e16', '#166534'], ['#1e1b4b', '#22d3ee'], ['#bae6fd', '#f8fafc'], ['#44403c', '#a8a29e']][region - 4];
-          ctx.fillStyle = bg; ctx.fillRect(-20, -20, width + 40, groundY + 20); ctx.fillStyle = fg;
-          for (let i = 0; i < 7; i++) {
-            const x = width * (i + 0.5) / 7, h = 80 + (i * 47) % 110;
-            if (region === 7) ctx.fillRect(x - 14, groundY - h, 28, h);
-            else { ctx.beginPath(); ctx.moveTo(x - (region === 6 ? 80 : 30), groundY); ctx.lineTo(x, groundY - h); ctx.lineTo(x + (region === 6 ? 80 : 30), groundY); ctx.fill(); }
+          const k = region - 4, kind = k % 4, hue = [140, 250, 205, 30, 195, 12, 42, 225, 95, 280][k % 10];
+          const sky = ctx.createLinearGradient(0, 0, 0, groundY); sky.addColorStop(0, 'hsl(' + hue + ', 60%, 14%)'); sky.addColorStop(1, 'hsl(' + ((hue + 40) % 360) + ', 70%, 55%)');
+          ctx.fillStyle = sky; ctx.fillRect(-20, -20, width + 40, groundY + 20);
+          for (const [layer, light] of [[1.35, 30], [1, 18]]) {
+            ctx.fillStyle = 'hsl(' + hue + ', 35%, ' + light + '%)';
+            for (let i = 0; i < 8; i++) {
+              const x = width * (i + (layer > 1 ? 0.1 : 0.55)) / 8, h = (70 + (i * 47 + k * 29) % 100) * layer, w = 40 + (i * 13 + k * 7) % 40;
+              ctx.beginPath();
+              if (kind === 0) { ctx.rect(x - 7, groundY - h, 14, h); for (let j = 0; j < 3; j++) { ctx.moveTo(x - w * (1 - j * 0.2), groundY - h * (0.3 + j * 0.25)); ctx.lineTo(x, groundY - h * (0.75 + j * 0.25)); ctx.lineTo(x + w * (1 - j * 0.2), groundY - h * (0.3 + j * 0.25)); } }
+              else if (kind === 1) { ctx.moveTo(x - w * 2, groundY); ctx.lineTo(x - w * 0.3, groundY - h); ctx.lineTo(x + w * 0.2, groundY - h * 0.8); ctx.lineTo(x + w * 2, groundY); }
+              else if (kind === 2) { ctx.rect(x - w / 2, groundY - h, w, h); for (let j = 0; j < w; j += 14) ctx.rect(x - w / 2 + j, groundY - h - 10, 8, 10); }
+              else { ctx.ellipse(x, groundY, w * 1.4, h * 0.7, 0, Math.PI, 0); }
+              ctx.fill();
+            }
           }
         }
         else {
@@ -1105,40 +1175,45 @@
         }
       }
       function drawExtras(groundY) {
-        const q = quests[mission];
         ctx.save(); ctx.textAlign = 'center'; ctx.font = '700 13px Cairo, sans-serif';
-        const gv = givers[mission];
-        const text = !q ? 'خلصت كل المهام 🏆' : accepted !== mission ? 'روح كلّم ' + gv[0] + ' في ' + places[gv[1]] : q[0] + (q[2] ? ' (' + regionKills + '/' + q[2] + ')' : '');
-        if (gv && region === gv[1]) {
-          const x = width * 0.22, y = groundY;
-          ctx.strokeStyle = '#1f2937'; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(x - 9, y); ctx.lineTo(x, y - 26); ctx.lineTo(x + 9, y); ctx.stroke();
-          ctx.fillStyle = gv[2]; ctx.fillRect(x - 15, y - 68, 30, 44);
-          ctx.fillStyle = '#d6a77a'; ctx.beginPath(); ctx.arc(x, y - 82, 15, 0, 7); ctx.fill();
-          ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(x, y - 86, 15, Math.PI, 0); ctx.fill(); ctx.fillRect(x - 6, y - 82, 3, 3); ctx.fillRect(x + 4, y - 82, 3, 3);
-          ctx.fillStyle = '#fff'; ctx.fillText(gv[0], x, y - 104);
-          if (accepted !== mission) { ctx.font = '700 28px sans-serif'; ctx.fillStyle = '#fde047'; ctx.fillText('!', x, y - 122); ctx.font = '700 13px Cairo, sans-serif'; }
+        const label = (t, x, y) => { ctx.fillStyle = '#fff'; ctx.fillText(t, x, y); };
+        const person = (i, x, y) => drawHero(ctx, x, y, y - 78, 14, [['#dc2626', '#16a34a', '#9333ea', '#ea580c', '#0891b2', '#db2777'][i % 6], '#334155', '#1c1917'], 0);
+        // the one resident of this area
+        const gx = width * 0.7;
+        person(region, gx, groundY); label(folks[region], gx, groundY - 100);
+        const ready = quest && quest.from === region && (quest.need ? quest.count >= quest.need : quest.carrying);
+        if (!done.has(region)) { ctx.font = '700 28px sans-serif'; ctx.fillStyle = '#fde047'; ctx.fillText(ready ? '✔' : '!', gx, groundY - 118); ctx.font = '700 13px Cairo, sans-serif'; }
+        talkBtn.style.display = state === 'playing' && !bigb && !ready && !(quest && quest.from === region) && near(gx) ? 'block' : 'none';
+        if (ready && near(gx)) { done.add(region); try { localStorage.setItem('done', JSON.stringify([...done])); } catch (e) {} window.addCoins(25); quest = null; showBubble('شكراً يا بطل! +25 🪙', true); }
+        // someone waiting to be rescued, then riding on your shoulders
+        if (quest && !quest.need) {
+          if (!quest.carrying && region === quest.target) {
+            const x = width * 0.25; person(quest.from + 3, x, groundY); label(quest.who + ' (تايه)', x, groundY - 100);
+            if (near(x)) { quest.carrying = true; showBubble('شيلتك! يلا نرجع لـ' + folks[quest.from], true); }
+          }
+          if (quest.carrying) { const pm = getPlayerMetrics(), y = pm.headY - pm.headRadius * 0.6; drawHero(ctx, pm.centerX, y + 10, y - 30, 11, ['#f97316', '#334155', '#1c1917'], 0); }
         }
-        ctx.fillStyle = '#000a'; ctx.fillRect(width / 2 - 145, 112, 290, 22);
-        ctx.fillStyle = '#fde047'; ctx.fillText(text, width / 2, 127);
+        const text = !quest ? 'دوّر على الناس اللي عندها ! (' + done.size + '/34)' : quest.need ? (quest.count >= quest.need ? 'ارجع لـ' + folks[quest.from] + ' في ' + places[quest.from] : 'حمام ' + quest.count + '/' + quest.need + ' لـ' + folks[quest.from]) : quest.carrying ? 'وصّله لـ' + folks[quest.from] + ' في ' + places[quest.from] : 'هات ' + quest.who + ' من ' + places[quest.target];
+        ctx.fillStyle = '#000a'; ctx.fillRect(width / 2 - 145, 112, 290, 22); ctx.fillStyle = '#fde047'; ctx.fillText(text, width / 2, 127);
         if (bigb) {
           const x = bigb.x, y = 110, f = Math.sin(performance.now() / 120) * 18;
           const mummy = bigb.mummy;
           if (bigb.dragon) {
-            ctx.strokeStyle = '#c4b5fd'; ctx.lineWidth = 2; ctx.fillStyle = '#4c1d95';
+            ctx.strokeStyle = '#c4b5fd'; ctx.lineWidth = 2; ctx.fillStyle = bigb.col || '#4c1d95';
             for (const d of [-1, 1]) { ctx.beginPath(); ctx.moveTo(x + d * 15, y); ctx.lineTo(x + d * 70, y - 60 - f); ctx.lineTo(x + d * 130, y - 20 - f); ctx.lineTo(x + d * 95, y - 12); ctx.lineTo(x + d * 100, y + 18); ctx.lineTo(x + d * 62, y + 4); ctx.lineTo(x + d * 55, y + 34); ctx.lineTo(x + d * 18, y + 22); ctx.closePath(); ctx.fill(); ctx.stroke(); }
             ctx.beginPath(); ctx.ellipse(x, y + 10, 30, 40, 0, 0, 7); ctx.fill(); ctx.stroke();
             ctx.beginPath(); ctx.moveTo(x - 24, y - 45); ctx.lineTo(x - 34, y - 78); ctx.lineTo(x - 8, y - 56); ctx.lineTo(x + 8, y - 56); ctx.lineTo(x + 34, y - 78); ctx.lineTo(x + 24, y - 45); ctx.lineTo(x + 10, y - 10); ctx.lineTo(x - 10, y - 10); ctx.closePath(); ctx.fill(); ctx.stroke();
             ctx.fillStyle = '#facc15'; for (const d of [-10, 10]) { ctx.beginPath(); ctx.ellipse(x + d, y - 38, 6, 3, d / 25, 0, 7); ctx.fill(); }
-            ctx.fillStyle = '#dc2626'; ctx.fillRect(x - 60, y + 58, 8 * bigb.hp, 8);
+            ctx.fillStyle = '#dc2626'; ctx.fillRect(x - 60, y + 58, 120 * bigb.hp / bigb.max, 8); ctx.fillStyle = '#fff'; ctx.fillText(bigb.name, x, y + 82);
           } else {
-          ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 3; ctx.fillStyle = mummy ? '#e7e5e4' : '#92400e';
+          ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 3; ctx.fillStyle = mummy ? '#e7e5e4' : bigb.col || '#92400e';
           for (const d of [-1, 1]) { ctx.beginPath(); ctx.moveTo(x + d * 18, y); ctx.lineTo(x + d * 80, y - 25 - f); ctx.lineTo(x + d * 65, y + 8); ctx.closePath(); ctx.fill(); ctx.stroke(); }
           ctx.beginPath(); ctx.ellipse(x, y + 8, 26, 34, 0, 0, 7); ctx.fill(); ctx.stroke();
           ctx.beginPath(); ctx.arc(x, y - 30, 19, 0, 7); ctx.fill(); ctx.stroke();
           if (mummy) { ctx.strokeStyle = '#78716c'; for (let k = -38; k < 36; k += 10) { ctx.beginPath(); ctx.moveTo(x - 18, y + k); ctx.lineTo(x + 18, y + k + 5); ctx.stroke(); } }
           else { ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.moveTo(x - 15, y - 46); ctx.lineTo(x - 18, y - 66); ctx.lineTo(x, y - 54); ctx.lineTo(x + 18, y - 66); ctx.lineTo(x + 15, y - 46); ctx.fill(); }
           ctx.fillStyle = '#dc2626'; for (const d of [-7, 7]) { ctx.beginPath(); ctx.arc(x + d, y - 32, 4, 0, 7); ctx.fill(); }
-          ctx.fillRect(x - 60, y + 50, 12 * bigb.hp, 8);
+          ctx.fillRect(x - 60, y + 50, 120 * bigb.hp / (bigb.max || 10), 8); if (bigb.name) { ctx.fillStyle = '#fff'; ctx.fillText(bigb.name, x, y + 74); }
           }
         }
         ctx.restore();
@@ -1243,6 +1318,44 @@
       }
 
       // Draw the hilarious stretching cartoon character
+      window.drawHero = function (c, x, g, headY, r, skin, walk) {
+        const [top, pants, shoes] = skin || ['#22c55e', '#1e3a8a', '#dc2626'];
+        const H = Math.min(100, (g - headY) * 0.9), hip = g - H * 0.45, sh = Math.max(headY + r * 1.15, g - H);
+        const line = (col, w, pts) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(...pts[0]); pts.slice(1).forEach(q => c.lineTo(...q)); c.stroke(); };
+        const oval = (col, ox, oy, rx, ry) => { c.fillStyle = col; c.beginPath(); c.ellipse(ox, oy, rx, ry, 0, 0, 7); c.fill(); };
+        c.save(); c.lineCap = c.lineJoin = 'round';
+        oval('#0005', x, g, 30, 5);
+        for (const d of [-1, 1]) {
+          const fx = x + d * 11 + d * walk;
+          line(pants, 13, [[x + d * 7, hip], [x + d * 10 + d * walk * 0.5, (hip + g) / 2], [fx, g - 6]]);
+          oval(shoes, fx + d * 4, g - 4, 11, 6); line('#f8fafc', 2, [[fx - 4, g - 1], [fx + d * 11, g - 1]]);
+        }
+        const skinTone = '#d9a273';
+        line(skinTone, r * 0.55, [[x, headY + r * 0.6], [x, sh + 4]]);
+        line('#b98158', 2, [[x + r * 0.18, headY + r], [x + r * 0.18, sh]]);
+        for (const d of [-1, 1]) {
+          const hx = x + d * 31 - d * walk * 0.5, hy = hip + 6;
+          line(top, 11, [[x + d * 17, sh + 8], [x + d * 26, (sh + hy) / 2]]);
+          line(skinTone, 7, [[x + d * 26, (sh + hy) / 2], [hx, hy]]); oval(skinTone, hx, hy + 2, 5, 6);
+        }
+        const body = () => { c.beginPath(); c.moveTo(x - 20, sh + 4); c.quadraticCurveTo(x, sh - 6, x + 20, sh + 4); c.lineTo(x + 13, hip); c.lineTo(x - 13, hip); c.closePath(); };
+        c.fillStyle = top; body(); c.fill();
+        const shade = c.createLinearGradient(x - 20, 0, x + 20, 0); shade.addColorStop(0, '#0006'); shade.addColorStop(0.45, '#fff2'); shade.addColorStop(1, '#0007');
+        c.fillStyle = shade; body(); c.fill();
+        line('#111827', 5, [[x - 13, hip], [x + 13, hip]]); oval('#fbbf24', x, hip, 4, 3);
+        for (const d of [-1, 1]) oval(skinTone, x + d * r * 0.86, headY + 2, r * 0.16, r * 0.24);
+        const face = c.createRadialGradient(x - r * 0.3, headY - r * 0.3, 2, x, headY, r * 1.2); face.addColorStop(0, '#f1c7a0'); face.addColorStop(1, '#c48a5f');
+        oval(face, x, headY, r * 0.86, r);
+        c.fillStyle = '#2b1a12'; c.beginPath(); c.ellipse(x, headY - r * 0.2, r * 0.9, r * 0.86, 0, Math.PI, 0); c.quadraticCurveTo(x, headY - r * 0.75, x - r * 0.9, headY - r * 0.2); c.fill();
+        for (const d of [-1, 1]) {
+          const ex = x + d * r * 0.33, ey = headY - r * 0.06;
+          oval('#fff', ex, ey, r * 0.17, r * 0.11); oval('#3f2a1d', ex, ey, r * 0.085, r * 0.095); oval('#fff', ex - 1, ey - 1, 1, 1);
+          line('#2b1a12', 2.5, [[ex - r * 0.18, ey - r * 0.22], [ex + r * 0.18, ey - r * 0.25]]);
+        }
+        line('#a86f48', 2, [[x, headY], [x - r * 0.1, headY + r * 0.28], [x + r * 0.06, headY + r * 0.3]]);
+        line('#7f1d1d', 2.5, [[x - r * 0.25, headY + r * 0.54], [x, headY + r * 0.62], [x + r * 0.25, headY + r * 0.54]]);
+        c.restore();
+      };
       function drawPlayer(pm) {
         const { groundY, centerX, visualHeight, headY, headRadius } = pm;
 
@@ -1395,93 +1508,34 @@
 
       // Draw hazards (pigeon, laundry, street sign, tiny plane)
       function drawObstacle(ob) {
-        ctx.save();
-        ctx.translate(ob.x, ob.y);
-        if (ob.vx < 0) ctx.scale(-1, 1);
-
+        ctx.save(); ctx.translate(ob.x, ob.y); if (ob.vx < 0) ctx.scale(-1, 1);
+        const t = performance.now() / 1000;
+        const shape = (col, pts) => { ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(...pts[0]); pts.slice(1).forEach(q => ctx.lineTo(...q)); ctx.closePath(); ctx.fill(); };
+        const oval = (col, x, y, rx, ry, a = 0) => { ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, a, 0, 7); ctx.fill(); };
         if (ob.type === 'bird') {
-          const wingY = Math.sin(ob.flap) * 10;
-          ctx.fillStyle = '#475569';
-          ctx.strokeStyle = '#0f172a';
-          ctx.lineWidth = 2;
-          // Body
-          ctx.beginPath();
-          ctx.ellipse(0, 0, 18, 11, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          // Wing
-          ctx.fillStyle = '#94a3b8';
-          ctx.beginPath();
-          ctx.moveTo(-6, -2);
-          ctx.lineTo(-14, -14 + wingY);
-          ctx.lineTo(8, -4);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-          // Beak
-          ctx.fillStyle = '#f97316';
-          ctx.beginPath();
-          ctx.moveTo(16, -3);
-          ctx.lineTo(26, 1);
-          ctx.lineTo(16, 5);
-          ctx.closePath();
-          ctx.fill();
-          // Eye
-          ctx.fillStyle = '#fff';
-          ctx.beginPath();
-          ctx.arc(10, -3, 3.5, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#0f172a';
-          ctx.beginPath();
-          ctx.arc(11, -3, 1.8, 0, Math.PI * 2);
-          ctx.fill();
+          const f = Math.sin(t * 14) * 16;
+          shape('#475569', [[-4, -4], [-22, -18 - f], [-34, -14 - f], [-14, 4]]);
+          shape('#334155', [[-16, 0], [-34, -4], [-32, 7]]);
+          const g = ctx.createLinearGradient(0, -14, 0, 14); g.addColorStop(0, '#64748b'); g.addColorStop(1, '#e2e8f0');
+          oval(g, 0, 0, 20, 12); oval('#475569', 16, -8, 9, 9); oval('#0f766e', 12, -2, 7, 6);
+          shape('#f59e0b', [[23, -10], [34, -6], [23, -4]]); oval('#f97316', 19, -10, 2.5, 2.5); oval('#000', 19, -10, 1.2, 1.2);
+          shape('#94a3b8', [[6, -4], [-14, -24 - f], [-28, -18 - f], [-8, 6]]);
+          for (let i = 0; i < 3; i++) shape('#475569', [[-14 - i * 5, -22 - f + i * 2], [-26 - i * 4, -16 - f + i * 5], [-14 - i * 3, -14 - f + i * 4]]);
         } else if (ob.type === 'laundry') {
-          // Rope
-          ctx.strokeStyle = '#78350f';
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.moveTo(-36, -12);
-          ctx.lineTo(36, -12);
-          ctx.stroke();
-          // Shirts
-          const colors = ['#ef4444', '#38bdf8', '#facc15'];
-          for (let i = 0; i < 3; i++) {
-            const sx = -24 + i * 24;
-            ctx.fillStyle = colors[i];
-            ctx.strokeStyle = '#0f172a';
-            ctx.lineWidth = 2;
-            ctx.fillRect(sx - 9, -10, 18, 22);
-            ctx.strokeRect(sx - 9, -10, 18, 22);
-          }
-        } else if (ob.type === 'sign') {
-          ctx.fillStyle = '#ef4444';
-          ctx.strokeStyle = '#0f172a';
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.roundRect(-24, -14, 48, 28, 6);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = '#fff';
-          ctx.font = 'bold 14px Cairo, sans-serif';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText('قف!', 0, 1);
+          ctx.strokeStyle = '#d6d3d1'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-40, -20); ctx.quadraticCurveTo(0, -12, 40, -20); ctx.stroke();
+          const w = Math.sin(t * 5) * 3;
+          shape('#1d4ed8', [[-22, -16], [-10, -22], [4, -22], [16, -16], [22, -4], [12, 0], [10, -6], [12 + w, 22], [-16 + w, 22], [-14, -6], [-18, 0], [-28, -4]]);
+          const g = ctx.createLinearGradient(-20, 0, 18, 0); g.addColorStop(0, '#0005'); g.addColorStop(0.4, '#fff3'); g.addColorStop(1, '#0006');
+          shape(g, [[-14, -18], [10, -18], [12 + w, 22], [-16 + w, 22]]);
+          for (const x of [-12, 6]) { ctx.fillStyle = '#b45309'; ctx.fillRect(x, -24, 4, 10); }
         } else {
-          // Tiny cartoon plane
-          ctx.fillStyle = '#e2e8f0';
-          ctx.strokeStyle = '#0f172a';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.roundRect(-28, -9, 56, 18, 9);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = '#38bdf8';
-          ctx.fillRect(-10, -22, 16, 16);
-          ctx.strokeRect(-10, -22, 16, 16);
-          ctx.fillStyle = '#ef4444';
-          ctx.fillRect(-26, -16, 10, 10);
+          ctx.fillStyle = '#6b7280'; ctx.fillRect(-26, -40, 3, 22); ctx.fillRect(23, -40, 3, 22);
+          const g = ctx.createLinearGradient(0, -20, 0, 20); g.addColorStop(0, '#ef4444'); g.addColorStop(1, '#7f1d1d');
+          ctx.fillStyle = g; ctx.fillRect(-34, -19, 68, 38); ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 3; ctx.strokeRect(-30, -15, 60, 30);
+          if (ob.vx < 0) ctx.scale(-1, 1);
+          ctx.fillStyle = '#fff'; ctx.font = '700 18px Cairo, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('قف', 0, 0);
+          for (const x of [-28, 28]) oval('#d1d5db', x, -13, 2, 2);
         }
-
         ctx.restore();
       }
 
@@ -1581,7 +1635,7 @@
         }
 
         // Player character
-        drawPlayer(pm);
+        if (!(invulnTimer > 0 && Math.floor(invulnTimer * 10) % 2)) drawHero(ctx, pm.centerX, pm.groundY, pm.headY, pm.headRadius, window.SKIN, moveDir ? Math.sin(performance.now() / 90) * 7 : 0);
 
         // Obstacles
         for (const ob of obstacles) {
@@ -1729,14 +1783,13 @@
 <script>(()=>{
 const $=id=>document.getElementById(id),fx=$('fx'),ar=$('ar'),g=ar.getContext('2d');
 const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-const skins=[['الأساسي',0,['#22c55e','#1e3a8a','#dc2626']],['النينجا',10,['#111827','#374151','#000000']],['الملك',25,['#7c3aed','#facc15','#b45309']],['البطل',40,['#2563eb','#dc2626','#facc15']],['الفرعون',50,['#eab308','#1d4ed8','#a16207']],['رائد الفضا',60,['#e5e7eb','#cbd5e1','#64748b']],['الشبح',75,['#a5f3fc','#155e75','#083344']],['الدهبي',100,['#facc15','#ca8a04','#fef08a']]];
+const skins=[['الأساسي',0,['#22c55e','#1e3a8a','#dc2626']],['النينجا',10,['#111827','#374151','#000000']],['الملك',25,['#7c3aed','#facc15','#b45309']],['البطل',40,['#2563eb','#dc2626','#facc15']],['الفرعون',50,['#eab308','#1d4ed8','#a16207']],['رائد الفضا',60,['#e5e7eb','#cbd5e1','#64748b']],['الشبح',75,['#a5f3fc','#155e75','#083344']],['الدهبي',100,['#facc15','#ca8a04','#fef08a']],['الكاجوال',15,['#f8fafc','#334155','#f97316']],['الأهلاوي',30,['#dc2626','#f8fafc','#111827']],['الزملكاوي',30,['#f8fafc','#f8fafc','#dc2626']],['العسكري',45,['#4d7c0f','#365314','#422006']]];
 let own=get('own',[0]),cur=get('cur',0),wallet=get('wallet',0),conn=null,peer=null,R=null;
 window.SKIN=skins[cur][2];
 function show(title,btns){fx.innerHTML='<h2>'+title+'</h2>';fx.style.display='flex';btns.forEach(([t,f])=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;fx.appendChild(b)})}
 const close=()=>fx.style.display='none';
 function menu(){show('القائمة · 🪙 '+wallet,[['▶️ العب',close],['📖 القصة',tell],['👕 محل اللبس',shop],['🎚️ الصعوبة: '+['سهل','متوسط','صعب'][get('diff',1)],()=>{set('diff',(get('diff',1)+1)%3);menu()}],['🐦 زعيم الطيور',()=>fight('human')],['🌐 العب مع صاحبك',online],['🏠 الواجهة',home],['✖️ رجوع',close]])}
-function look(c){const v=document.createElement('canvas');v.width=80;v.height=110;v.style.cssText='width:80px!important;height:110px!important;display:block;margin:auto';const x=v.getContext('2d'),r=(col,...a)=>{x.fillStyle=col;x.fillRect(...a)},dot=(col,a,b,d)=>{x.fillStyle=col;x.beginPath();x.arc(a,b,d,0,7);x.fill()};
-r(c[0],24,44,32,34);r(c[0],14,46,10,24);r(c[0],56,46,10,24);r(c[1],27,78,11,22);r(c[1],42,78,11,22);r(c[2],23,98,16,9);r(c[2],41,98,16,9);dot('#fde68a',40,28,18);r('#111',31,24,5,5);r('#111',44,24,5,5);r('#111',22,8,36,8);return v}
+function look(c){const v=document.createElement('canvas');v.width=80;v.height=140;v.style.cssText='width:80px!important;height:140px!important;display:block;margin:auto';drawHero(v.getContext('2d'),40,132,30,20,c,0);return v}
 function shop(){fx.innerHTML='<h3>محل اللبس · 🪙 '+wallet+'</h3>';fx.style.display='flex';
 const row=document.createElement('div');row.style.cssText='display:flex;gap:10px;overflow-x:auto;max-width:96vw;padding:6px';
 skins.forEach(([n,p,c],i)=>{const card=document.createElement('div');card.style.cssText='flex:0 0 120px;background:#1e293b;border-radius:14px;padding:8px';
@@ -1745,10 +1798,11 @@ b.onclick=()=>{if(!own.includes(i)){if(wallet<p){b.textContent='ناقصك '+(p-
 const t=document.createElement('div');t.textContent=n;card.append(look(c),t,b);row.appendChild(card)});
 const back=document.createElement('button');back.textContent='رجوع';back.onclick=menu;fx.append(row,back)}
 const hm=document.createElement('div');hm.id='home';document.body.appendChild(hm);
+window.addCoins=n=>{wallet+=n;set('wallet',wallet)};
 function home(){close();hm.innerHTML='<div class="side"><h1>واحد بيطول</h1></div><div class="hero"></div>';hm.style.display='flex';
-const side=hm.firstChild,hero=hm.lastChild,v=look(skins[cur][2]);v.style.cssText='width:160px!important;height:220px!important';
+const side=hm.firstChild,hero=hm.lastChild,v=look(skins[cur][2]);v.style.cssText='width:150px!important;height:262px!important';
 const coin=document.createElement('div');coin.textContent=skins[cur][0]+' · 🪙 '+wallet;hero.append(v,coin);
-[['▶  العب',()=>{const b=$('btn-start').offsetParent?$('btn-start'):$('btn-restart');if(b&&b.offsetParent)b.click()}],['📖  القصة',tell],['🌐  العب مع صاحبك',online],['🥊  خناقة 1 ضد 1',()=>{location.href='fight.html'}],['👕  اللبس',shop],['🎚  الصعوبة: '+['سهل','متوسط','صعب'][get('diff',1)],()=>{set('diff',(get('diff',1)+1)%3);home()}]].forEach(([t,f])=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{if(f!==undefined){if(!t.includes('الصعوبة'))hm.style.display='none';f()}};side.appendChild(b)})}
+[['▶  العب',()=>{const b=$('btn-start').offsetParent?$('btn-start'):$('btn-restart');if(b&&b.offsetParent)b.click()}],['📖  القصة',tell],['🌐  العب مع صاحبك',online],['🧊  نسخة 3D',()=>{location.href='3d.html'}],['🥊  خناقة 1 ضد 1',()=>{location.href='fight.html'}],['👕  اللبس',shop],['🎚  الصعوبة: '+['سهل','متوسط','صعب'][get('diff',1)],()=>{set('diff',(get('diff',1)+1)%3);home()}]].forEach(([t,f])=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>{if(f!==undefined){if(!t.includes('الصعوبة'))hm.style.display='none';f()}};side.appendChild(b)})}
 home();
 $('mb').onclick=()=>{const p=$('btn-pause');if(p&&p.offsetParent&&$('gameover-overlay').classList.contains('hidden'))p.click();menu()};
 let was=false;new MutationObserver(()=>{const o=$('gameover-overlay'),on=!o.classList.contains('hidden');if(on&&!was){const m=o.innerText.match(/(\d+)\s*🪙/);if(m){wallet+=+m[1];set('wallet',wallet)}}was=on}).observe($('gameover-overlay'),{attributes:true});
@@ -1818,5 +1872,8 @@ if(R)R.id=requestAnimationFrame(tick)}
 #home button{font:700 16px Cairo,sans-serif;text-align:right;padding:6px 18px;color:#fff;background:linear-gradient(90deg,#1e293bee,#334155aa);border:0;border-right:6px solid #38bdf8;transform:skewX(-8deg);border-radius:8px}
 #home button:first-of-type{background:linear-gradient(90deg,#f59e0b,#dc2626);border-right-color:#fde047;font-size:24px}
 #home .hero{display:flex;flex-direction:column;align-items:center;gap:8px;font-weight:700;filter:drop-shadow(0 0 18px #38bdf8)}
-</style></body>
+</style><style>#mapBtn{position:fixed;z-index:50;left:68px;top:66px;display:none;font-size:20px;padding:4px 12px;border-radius:12px;background:#111827cc;border:1px solid #7dd3fc}
+#mapBox{position:fixed;inset:0;z-index:95;display:none;flex-direction:column;align-items:center;justify-content:flex-start;padding:10px;gap:8px;background:#020617f2;color:#e0f2fe;font-family:Cairo,sans-serif;direction:rtl;overflow:auto}
+#mapBox p{max-width:340px;text-align:center;line-height:1.8;margin:0}#mapBox h3{margin:0;font-size:15px;text-align:center}#mapBox div{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;width:min(620px,94vw)}
+#mapBox button{font:700 13px Cairo,sans-serif;padding:10px 4px;border-radius:10px;border:1px solid #38bdf8;background:#1e293b;color:#fff}#mapBox button:disabled{opacity:.4}#mapBox button.here{background:#b45309}</style></body>
 </html>
