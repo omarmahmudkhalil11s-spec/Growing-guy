@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Growing Guy: Boss Rush Edition</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+        body {
+            background-color: #0d1117;
+            color: #fff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+        canvas {
+            background: radial-gradient(circle at center, #1f2937 0%, #0d1117 100%);
+            box-shadow: 0 0 30px rgba(0, 255, 255, 0.2);
+            border: 2px solid #30363d;
+            border-radius: 10px;
+            cursor: crosshair;
+        }
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            right: 20px;
+            pointer-events: none;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+        }
+        .stats-box {
+            background: rgba(13, 17, 23, 0.85);
+            padding: 15px;
+            border-radius: 10px;
+            border: 1px solid #30363d;
+            min-width: 220px;
+        }
+        .bar-container {
+            width: 100%;
+            height: 15px;
+            background: #21262d;
+            border-radius: 8px;
+            margin: 5px 0 10px;
+            overflow: hidden;
+            border: 1px solid #484f58;
+        }
+        .bar { height: 100%; transition: width 0.1s; }
+        #hpBar { background: linear-gradient(90deg, #ff4757, #ff6b81); width: 100%; }
+        #xpBar { background: linear-gradient(90deg, #2ed573, #7bed9f); width: 0%; }
+        #bossUi {
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 60%;
+            display: none;
+            text-align: center;
+            pointer-events: none;
+        }
+        #bossName {
+            font-size: 20px;
+            font-weight: bold;
+            color: #ff4757;
+            text-shadow: 0 0 10px #ff4757;
+            margin-bottom: 5px;
+        }
+        #bossHpContainer {
+            width: 100%;
+            height: 22px;
+            background: #111;
+            border: 2px solid #ff4757;
+            border-radius: 12px;
+            overflow: hidden;
+        }
+        #bossHpBar {
+            height: 100%;
+            background: linear-gradient(90deg, #ff0040, #ff7300);
+            width: 100%;
+            transition: width 0.1s;
+        }
+        #menu, #upgradeMenu, #gameOver {
+            position: absolute;
+            background: rgba(13, 17, 23, 0.95);
+            padding: 30px;
+            border-radius: 15px;
+            border: 2px solid #58a6ff;
+            text-align: center;
+            box-shadow: 0 0 40px rgba(88, 166, 255, 0.4);
+            z-index: 10;
+        }
+        #upgradeMenu, #gameOver { display: none; }
+        h1 { color: #58a6ff; margin-bottom: 10px; font-size: 36px; }
+        p { color: #8b949e; margin-bottom: 20px; }
+        button {
+            background: #238636;
+            color: white;
+            border: none;
+            padding: 12px 25px;
+            font-size: 18px;
+            border-radius: 8px;
+            cursor: pointer;
+            margin: 5px;
+            font-weight: bold;
+            transition: 0.2s;
+        }
+        button:hover { background: #2ea043; transform: scale(1.05); }
+        .upgrade-btn {
+            display: block;
+            width: 100%;
+            margin: 10px 0;
+            background: #1f6feb;
+            text-align: right;
+            padding: 15px;
+        }
+        .upgrade-btn:hover { background: #388bfd; }
+        .badge {
+            display: inline-block;
+            padding: 3px 8px;
+            background: #ff4757;
+            border-radius: 5px;
+            font-size: 12px;
+            margin-right: 5px;
+        }
+    </style>
+</head>
+<body>
+
+<canvas id="gameCanvas" width="1100" height="650"></canvas>
+
+<div id="ui">
+    <div class="stats-box">
+        <div><strong>المستوى:</strong> <span id="lvlText">1</span> | <strong>الحجم:</strong> <span id="sizeText">15</span></div>
+        <div>الصحة (HP): <span id="hpText">100/100</span></div>
+        <div class="bar-container"><div id="hpBar" class="bar"></div></div>
+        <div>الخبرة (XP):</div>
+        <div class="bar-container"><div id="xpBar" class="bar"></div></div>
+    </div>
+    <div class="stats-box" style="text-align: left;">
+        <div><strong>النقاط:</strong> <span id="scoreText">0</span></div>
+        <div><strong>الزعماء المهزومين:</strong> <span id="bossCountText">0</span> / 5</div>
+        <div><strong>السلاح:</strong> <span id="weaponText">مسدس ليزر</span></div>
+    </div>
+</div>
+
+<div id="bossUi">
+    <div id="bossName">BOSS NAME</div>
+    <div id="bossHpContainer"><div id="bossHpBar"></div></div>
+</div>
+
+<div id="menu">
+    <h1>Growing Guy: Boss Rush</h1>
+    <p>اضرب الأعداء، اجمع الخبرة، اكبر في الحجم، واهزم الـ 5 زعماء الجدد!</p>
+    <p style="font-size: 14px;">التحكم: <strong>WASD / الأسهم</strong> للحركة | <strong>الماوس</strong> للتصويب والضرب</p>
+    <button onclick="startGame()">ابدأ اللعب</button>
+</div>
+
+<div id="upgradeMenu">
+    <h2 style="color: #7bed9f; margin-bottom: 15px;">ارتقيت للمستوى <span id="newLvl">2</span>!</h2>
+    <p>اختر تطويرتك:</p>
+    <button class="upgrade-btn" onclick="applyUpgrade('damage')">🔥 زيادة الضرر +35% <br><small>ضرباتك تصبح أقوى وأكبر</small></button>
+    <button class="upgrade-btn" onclick="applyUpgrade('speed')">⚡ زيادة السرعة وسرعة الإطلاق <br><small>حركة أسرع وطلقات متتالية</small></button>
+    <button class="upgrade-btn" onclick="applyUpgrade('hp')">❤️ زيادة الصحة +50 وشفاء كامل <br><small>يكبر حجمك وتصبح أمتن</small></button>
+    <button class="upgrade-btn" onclick="applyUpgrade('weapon')">🔫 تطوير السلاح (متعدد الطلقات) <br><small>إطلاق رصاصات إضافية في كل ضربة</small></button>
+</div>
+
+<div id="gameOver">
+    <h1 id="endTitle" style="color: #ff4757;">انتهت اللعبة!</h1>
+    <p id="endStats"></p>
+    <button onclick="location.reload()">العب مرة أخرى</button>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+let gameState = 'menu'; // menu, playing, upgrade, gameover
+let score = 0;
+let bossesDefeated = 0;
+let wave = 1;
+let keys = {};
+let mouse = { x: 0, y: 0, down: false };
+
+// Player Object
+const player = {
+    x: canvas.width / 2,
+    y: canvas.height / 2,
+    radius: 16,
+    speed: 4.5,
+    hp: 100,
+    maxHp: 100,
+    xp: 0,
+    maxXp: 50,
+    level: 1,
+    damage: 15,
+    fireRate: 250,
+    lastShot: 0,
+    multiShot: 1,
+    color: '#58a6ff'
+};
+
+let bullets = [];
+let enemies = [];
+let enemyBullets = [];
+let particles = [];
+let xpOrbs = [];
+let currentBoss = null;
+let bossSpawnTimer = 0;
+
+// 5 Unique Bosses List
+const BOSS_LIST = [
+    { name: "1. الكاسح الحديدي (Iron Crusher)", hp: 600, radius: 45, color: "#ff7f50", speed: 1.8, pattern: "circle" },
+    { name: "2. قناص الظلال (Shadow Sniper)", hp: 1100, radius: 38, color: "#a55eea", speed: 2.5, pattern: "aimed_burst" },
+    { name: "3. الإعصار الناري (Inferno Vortex)", hp: 1800, radius: 55, color: "#ff3838", speed: 1.5, pattern: "spiral" },
+    { name: "4. المنسوخ الكمي (Quantum Clone)", hp: 2500, radius: 42, color: "#00d2d3", speed: 3.0, pattern: "dash_shoot" },
+    { name: "5. سيد الفوضى (Overlord X)", hp: 4000, radius: 65, color: "#ff0055", speed: 2.0, pattern: "chaos" }
+];
+
+// Event Listeners
+window.addEventListener('keydown', e => keys[e.key.toLowerCase()] = true);
+window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+canvas.addEventListener('mousemove', e => {
+    const rect = canvas.getBoundingClientRect();
+    mouse.x = e.clientX - rect.left;
+    mouse.y = e.clientY - rect.top;
+});
+canvas.addEventListener('mousedown', () => mouse.down = true);
+canvas.addEventListener('mouseup', () => mouse.down = false);
+
+function startGame() {
+    document.getElementById('menu').style.display = 'none';
+    gameState = 'playing';
+    loop();
+}
+
+function spawnEnemy() {
+    if (currentBoss) return; // Pause regular enemies during boss fight
+    const side = Math.floor(Math.random() * 4);
+    let x, y;
+    if (side === 0) { x = Math.random() * canvas.width; y = -20; }
+    else if (side === 1) { x = canvas.width + 20; y = Math.random() * canvas.height; }
+    else if (side === 2) { x = Math.random() * canvas.width; y = canvas.height + 20; }
+    else { x = -20; y = Math.random() * canvas.height; }
+
+    enemies.push({
+        x, y,
+        radius: 12 + Math.random() * 8,
+        hp: 25 + (bossesDefeated * 15),
+        maxHp: 25 + (bossesDefeated * 15),
+        speed: 1.5 + Math.random() * 1.2 + (bossesDefeated * 0.2),
+        color: '#ff6b81',
+        xp: 12
+    });
+}
+
+function spawnBoss() {
+    if (bossesDefeated >= BOSS_LIST.length) return;
+    const data = BOSS_LIST[bossesDefeated];
+    currentBoss = {
+        ...data,
+        x: canvas.width / 2,
+        y: -80,
+        maxHp: data.hp,
+        timer: 0,
+        angle: 0
+    };
+    document.getElementById('bossUi').style.display = 'block';
+    document.getElementById('bossName').innerText = data.name;
+    enemies = []; // Clear small enemies for dramatic fight
+}
+
+function createParticles(x, y, color, count) {
+    for (let i = 0; i < count; i++) {
+        particles.push({
+            x, y,
+            vx: (Math.random() - 0.5) * 8,
+            vy: (Math.random() - 0.5) * 8,
+            radius: Math.random() * 4 + 2,
+            color,
+            life: 1.0
+        });
+    }
+}
+
+function shoot() {
+    const now = Date.now();
+    if (now - player.lastShot < player.fireRate) return;
+    player.lastShot = now;
+
+    const baseAngle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+    const spread = 0.15;
+
+    for (let i = 0; i < player.multiShot; i++) {
+        const angle = baseAngle + (i - (player.multiShot - 1) / 2) * spread;
+        bullets.push({
+            x: player.x + Math.cos(angle) * player.radius,
+            y: player.y + Math.sin(angle) * player.radius,
+            vx: Math.cos(angle) * 11,
+            vy: Math.sin(angle) * 11,
+            radius: 5 + (player.level * 0.4),
+            damage: player.damage,
+            color: '#70a1ff'
+        });
+    }
+}
+
+function updateUI() {
+    document.getElementById('lvlText').innerText = player.level;
+    document.getElementById('sizeText').innerText = Math.floor(player.radius);
+    document.getElementById('hpText').innerText = `${Math.floor(player.hp)}/${player.maxHp}`;
+    document.getElementById('hpBar').style.width = `${(player.hp / player.maxHp) * 100}%`;
+    document.getElementById('xpBar').style.width = `${(player.xp / player.maxXp) * 100}%`;
+    document.getElementById('scoreText').innerText = score;
+    document.getElementById('bossCountText').innerText = bossesDefeated;
+    
+    let wName = player.multiShot === 1 ? "ليزر فردي" : player.multiShot === 2 ? "ثنائي" : player.multiShot === 3 ? "ثلاثي" : `مدفع فوضى (x${player.multiShot})`;
+    document.getElementById('weaponText').innerText = wName;
+
+    if (currentBoss) {
+        document.getElementById('bossHpBar').style.width = `${Math.max(0, (currentBoss.hp / currentBoss.maxHp) * 100)}%`;
+    }
+}
+
+function applyUpgrade(type) {
+    if (type === 'damage') player.damage = Math.floor(player.damage * 1.35);
+    if (type === 'speed') { player.speed += 0.8; player.fireRate = Math.max(80, player.fireRate - 30); }
+    if (type === 'hp') { player.maxHp += 50; player.hp = player.maxHp; player.radius += 2.5; }
+    if (type === 'weapon') { player.multiShot += 1; }
+    
+    document.getElementById('upgradeMenu').style.display = 'none';
+    gameState = 'playing';
+    loop();
+}
+
+function update() {
+    // Player Movement
+    if (keys['w'] || keys['arrowup']) player.y -= player.speed;
+    if (keys['s'] || keys['arrowdown']) player.y += player.speed;
+    if (keys['a'] || keys['arrowleft']) player.x -= player.speed;
+    if (keys['d'] || keys['arrowright']) player.x += player.speed;
+
+    // Boundaries
+    player.x = Math.max(player.radius, Math.min(canvas.width - player.radius, player.x));
+    player.y = Math.max(player.radius, Math.min(canvas.height - player.radius, player.y));
+
+    if (mouse.down) shoot();
+
+    // Boss Spawn Logic
+    if (!currentBoss && bossesDefeated < BOSS_LIST.length) {
+        bossSpawnTimer++;
+        if (bossSpawnTimer > 350) { // Spawns every ~6 seconds after clearing previous
+            spawnBoss();
+            bossSpawnTimer = 0;
+        }
+        if (Math.random() < 0.03) spawnEnemy();
+    }
+
+    // Update Bullets
+    for (let i = bullets.length - 1; i >= 0; i--) {
+        let b = bullets[i];
+        b.x += b.vx;
+        b.y += b.vy;
+        if (b.x < 0 || b.x > canvas.width || b.y < 0 || b.y > canvas.height) {
+            bullets.splice(i, 1);
+            continue;
+        }
+
+        // Hit Regular Enemies
+        for (let j = enemies.length - 1; j >= 0; j--) {
+            let e = enemies[j];
+            if (Math.hypot(b.x - e.x, b.y - e.y) < b.radius + e.radius) {
+                e.hp -= b.damage;
+                createParticles(b.x, b.y, b.color, 3);
+                bullets.splice(i, 1);
+                if (e.hp <= 0) {
+                    xpOrbs.push({ x: e.x, y: e.y, val: e.xp });
+                    score += 50;
+                    createParticles(e.x, e.y, e.color, 10);
+                    enemies.splice(j, 1);
+                }
+                break;
+            }
+        }
+
+        // Hit Boss
+        if (currentBoss && bullets[i]) {
+            if (Math.hypot(b.x - currentBoss.x, b.y - currentBoss.y) < b.radius + currentBoss.radius) {
+                currentBoss.hp -= b.damage;
+                createParticles(b.x, b.y, '#ffa502', 4);
+                bullets.splice(i, 1);
+                if (currentBoss.hp <= 0) {
+                    score += 1000;
+                    bossesDefeated++;
+                    createParticles(currentBoss.x, currentBoss.y, currentBoss.color, 40);
+                    for(let k=0; k<8; k++) xpOrbs.push({ x: currentBoss.x + (Math.random()-0.5)*60, y: currentBoss.y + (Math.random()-0.5)*60, val: 25 });
+                    currentBoss = null;
+                    document.getElementById('bossUi').style.display = 'none';
+                    if (bossesDefeated >= BOSS_LIST.length) {
+                        endGame(true);
+                    }
+                }
+            }
+        }
+    }
+
+    // Update Enemies
+    for (let i = enemies.length - 1; i >= 0; i--) {
+        let e = enemies[i];
+        const ang = Math.atan2(player.y - e.y, player.x - e.x);
+        e.x += Math.cos(ang) * e.speed;
+        e.y += Math.sin(ang) * e.speed;
+
+        if (Math.hypot(player.x - e.x, player.y - e.y) < player.radius + e.radius) {
+            player.hp -= 10;
+            createParticles(e.x, e.y, '#ff4757', 8);
+            enemies.splice(i, 1);
+            if (player.hp <= 0) endGame(false);
+        }
+    }
+
+    // Update Boss AI
+    if (currentBoss) {
+        currentBoss.timer++;
+        // Move towards player slowly
+        if (currentBoss.y < 120) currentBoss.y += 2;
+        else {
+            const ang = Math.atan2(player.y - currentBoss.y, player.x - currentBoss.x);
+            currentBoss.x += Math.cos(ang) * currentBoss.speed;
+            currentBoss.y += Math.sin(ang) * currentBoss.speed;
+        }
+
+        // Boss Attack Patterns
+        if (currentBoss.pattern === 'circle' && currentBoss.timer % 60 === 0) {
+            for (let a = 0; a < Math.PI * 2; a += Math.PI / 6) {
+                enemyBullets.push({ x: currentBoss.x, y: currentBoss.y, vx: Math.cos(a)*4.5, vy: Math.sin(a)*4.5, radius: 7, color: '#ff7f50' });
+            }
+        } else if (currentBoss.pattern === 'aimed_burst' && currentBoss.timer % 45 === 0) {
+            const ang = Math.atan2(player.y - currentBoss.y, player.x - currentBoss.x);
+            for (let s = -0.2; s <= 0.2; s += 0.2) {
+                enemyBullets.push({ x: currentBoss.x, y: currentBoss.y, vx: Math.cos(ang+s)*6.5, vy: Math.sin(ang+s)*6.5, radius: 6, color: '#a55eea' });
+            }
+        } else if (currentBoss.pattern === 'spiral' && currentBoss.timer % 8 === 0) {
+            currentBoss.angle += 0.4;
+            enemyBullets.push({ x: currentBoss.x, y: currentBoss.y, vx: Math.cos(currentBoss.angle)*5, vy: Math.sin(currentBoss.angle)*5, radius: 6, color: '#ff3838' });
+        } else if (currentBoss.pattern === 'dash_shoot' && currentBoss.timer % 50 === 0) {
+            const ang = Math.atan2(player.y - currentBoss.y, player.x - currentBoss.x);
+            currentBoss.x += Math.cos(ang) * 40;
+            currentBoss.y += Math.sin(ang) * 40;
+            for (let a = 0; a < Math.PI * 2; a += Math.PI / 4) {
+                enemyBullets.push({ x: currentBoss.x, y: currentBoss.y, vx: Math.cos(a)*5, vy: Math.sin(a)*5, radius: 7, color: '#00d2d3' });
+            }
+        } else if (currentBoss.pattern === 'chaos') {
+            if (currentBoss.timer % 12 === 0) {
+                currentBoss.angle += 0.5;
+                enemyBullets.push({ x: currentBoss.x, y: currentBoss.y, vx: Math.cos(currentBoss.angle)*5.5, vy: Math.sin(currentBoss.angle)*5.5, radius: 7, color: '#ff0055' });
+                enemyBullets.push({ x: currentBoss.x, y: currentBoss.y, vx: Math.cos(currentBoss.angle+Math.PI)*5.5, vy: Math.sin(currentBoss.angle+Math.PI)*5.5, radius: 7, color: '#ff0055' });
+            }
+            if (currentBoss.timer % 80 === 0) {
+                const ang = Math.atan2(player.y - currentBoss.y, player.x - currentBoss.x);
+                enemyBullets.push({ x: currentBoss.x, y: currentBoss.y, vx: Math.cos(ang)*8, vy: Math.sin(ang)*8, radius: 12, color: '#ffff00' });
+            }
+        }
+
+        // Boss Collision with player
+        if (Math.hypot(player.x - currentBoss.x, player.y - currentBoss.y) < player.radius + currentBoss.radius) {
+            player.hp -= 1;
+            if (player.hp <= 0) endGame(false);
+        }
+    }
+
+    // Update Enemy Bullets
+    for (let i = enemyBullets.length - 1; i >= 0; i--) {
+        let eb = enemyBullets[i];
+        eb.x += eb.vx;
+        eb.y += eb.vy;
+        if (eb.x < 0 || eb.x > canvas.width || eb.y < 0 || eb.y > canvas.height) {
+            enemyBullets.splice(i, 1);
+            continue;
+        }
+        if (Math.hypot(player.x - eb.x, player.y - eb.y) < player.radius + eb.radius) {
+            player.hp -= 12;
+            createParticles(eb.x, eb.y, eb.color, 5);
+            enemyBullets.splice(i, 1);
+            if (player.hp <= 0) endGame(false);
+        }
+    }
+
+    // Update XP Orbs
+    for (let i = xpOrbs.length - 1; i >= 0; i--) {
+        let o = xpOrbs[i];
+        const dist = Math.hypot(player.x - o.x, player.y - o.y);
+        if (dist < 120) {
+            const ang = Math.atan2(player.y - o.y, player.x - o.x);
+            o.x += Math.cos(ang) * 7;
+            o.y += Math.sin(ang) * 7;
+        }
+        if (dist < player.radius + 10) {
+            player.xp += o.val;
+            xpOrbs.splice(i, 1);
+            if (player.xp >= player.maxXp) {
+                player.xp -= player.maxXp;
+                player.level++;
+                player.maxXp = Math.floor(player.maxXp * 1.4);
+                player.radius += 1.5; // Grow!
+                document.getElementById('newLvl').innerText = player.level;
+                document.getElementById('upgradeMenu').style.display = 'block';
+                gameState = 'upgrade';
+            }
+        }
+    }
+
+    // Particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+        let p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.life -= 0.04;
+        if (p.life <= 0) particles.splice(i, 1);
+    }
+
+    updateUI();
+}
+
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // XP Orbs
+    xpOrbs.forEach(o => {
+        ctx.beginPath();
+        ctx.arc(o.x, o.y, 6, 0, Math.PI * 2);
+        ctx.fillStyle = '#2ed573';
+        ctx.shadowBlur = 10;
+        ctx.shadowColor = '#2ed573';
+        ctx.fill();
+        ctx.shadowBlur = 0;
+    });
+
+    // Player
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+    ctx.fillStyle = player.color;
+    ctx.shadowBlur = 15;
+    ctx.shadowColor = player.color;
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Player Gun pointer
+    const ang = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+    ctx.beginPath();
+    ctx.moveTo(player.x, player.y);
+    ctx.lineTo(player.x + Math.cos(ang)*(player.radius+12), player.y + Math.sin(ang)*(player.radius+12));
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+
+    // Bullets
+    bullets.forEach(b => {
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+        ctx.fillStyle = b.color;
+        ctx.fill();
+    });
+
+    // Enemies
+    enemies.forEach(e => {
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2);
+        ctx.fillStyle = e.color;
+        ctx.fill();
+    });
+
+    // Boss
+    if (currentBoss) {
+        ctx.beginPath();
+        ctx.arc(currentBoss.x, currentBoss.y, currentBoss.radius, 0, Math.PI * 2);
+        ctx.fillStyle = currentBoss.color;
+        ctx.shadowBlur = 25;
+        ctx.shadowColor = currentBoss.color;
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+    }
+
+    // Enemy Bullets
+    enemyBullets.forEach(eb => {
+        ctx.beginPath();
+        ctx.arc(eb.x, eb.y, eb.radius, 0, Math.PI * 2);
+        ctx.fillStyle = eb.color;
+        ctx.fill();
+    });
+
+    // Particles
+    particles.forEach(p => {
+        ctx.globalAlpha = p.life;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+        ctx.fillStyle = p.color;
+        ctx.fill();
+        ctx.globalAlpha = 1.0;
+    });
+}
+
+function endGame(win) {
+    gameState = 'gameover';
+    document.getElementById('gameOver').style.display = 'block';
+    const title = document.getElementById('endTitle');
+    if (win) {
+        title.innerText = "🎉 مبروك! هزمت جميع الزعماء!";
+        title.style.color = "#2ed573";
+    } else {
+        title.innerText = "💀 لقد هُزمت!";
+        title.style.color = "#ff4757";
+    }
+    document.getElementById('endStats').innerText = `وصلت للمستوى ${player.level} | النقاط: ${score} | الزعماء المهزومين: ${bossesDefeated}/5`;
+}
+
+function loop() {
+    if (gameState !== 'playing') return;
+    update();
+    draw();
+    requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
